@@ -1224,6 +1224,38 @@ function CoachSelectableMessageText({ text, color, isDark }) {
   );
 }
 
+// Manipulate here: thumbnail sizes for photos sent with text (one photo gets a wider frame).
+const SENT_PHOTO_SINGLE_WIDTH = 200;
+const SENT_PHOTO_SINGLE_HEIGHT = 150;
+const SENT_PHOTO_GRID_SIZE = 96;
+
+/**
+ * The photos a user sent alongside their text, drawn above the text in their bubble.
+ * Before this, a bubble with text only showed the text and the photos looked lost.
+ * @param {{ photos: Array<{ id?: string, preview: string }> }} props
+ * @returns {JSX.Element}
+ */
+function SentPhotoStrip({ photos }) {
+  const isSinglePhoto = photos.length === 1;
+  const photoWidth = isSinglePhoto ? SENT_PHOTO_SINGLE_WIDTH : SENT_PHOTO_GRID_SIZE;
+  const photoHeight = isSinglePhoto ? SENT_PHOTO_SINGLE_HEIGHT : SENT_PHOTO_GRID_SIZE;
+  return (
+    <View
+      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}
+      accessibilityLabel={`${photos.length} photo${isSinglePhoto ? '' : 's'} attached`}
+    >
+      {photos.map((photo, photoIndex) => (
+        <Image
+          key={photo.id || `${photo.preview}-${photoIndex}`}
+          source={{ uri: photo.preview }}
+          style={{ width: photoWidth, height: photoHeight, borderRadius: 10 }}
+          resizeMode="cover"
+        />
+      ))}
+    </View>
+  );
+}
+
 // ─── Message Bubble ───────────────────────────────────────────────────────────
 // One row in the FlatList: user (right) or coach (full-width) with optional chip / sources.
 // lastUserText + threadMessages exist so web-status + tool-chip gating can see the prior turn.
@@ -1277,9 +1309,16 @@ function MessageBubble({
       );
     }
     // User text → plain selectable (no markdown renderer on the user side).
+    // Photos sent with that text sit above it, so the user can see what went out.
     if (sent) {
+      const sentPhotos = atts.filter((attachment) => readProp(attachment, 'preview'));
+      const hasSentPhotos = sentPhotos.length > 0;
+      const bubbleTextColor = palette.onFill || lightColors.nbOnFill;
       return (
-        <CoachSelectableMessageText text={displayText} color={palette.textPrimary} isDark={isDark} />
+        <View>
+          {hasSentPhotos && <SentPhotoStrip photos={sentPhotos} />}
+          <CoachSelectableMessageText text={displayText} color={bubbleTextColor} isDark={isDark} />
+        </View>
       );
     }
     // Coach text → CoachReplyText (markdown / web-search styling).
@@ -1307,7 +1346,6 @@ function MessageBubble({
 
   // Design Law user bubble — solid fill, white/black onFill, hard shadow, sharp bottom-right.
   if (sent) {
-    const userTextColor = palette.onFill || lightColors.nbOnFill;
     return (
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: spacing.md + 4 }}>
         <View style={userWrapStyle}>
@@ -1332,11 +1370,7 @@ function MessageBubble({
             ]}
           >
             <View pointerEvents="box-none">
-              {hasText ? (
-                <CoachSelectableMessageText text={displayText} color={userTextColor} isDark={isDark} />
-              ) : (
-                renderContent()
-              )}
+              {renderContent()}
             </View>
           </View>
           {/* Design Law PNG 03: user bubble only — no copy/time row under the fill bubble */}

@@ -11,7 +11,7 @@ COPY functions/lib/ ./functions/lib/
 COPY src/for-both/ ./src/for-both/
 COPY src/ai-coach/ ./src/ai-coach/
 COPY src/nutrition/ ./src/nutrition/
-COPY src/metrics/daily-metrics/ ./src/metrics/daily-metrics/
+COPY src/daily-stats/ ./src/daily-stats/
 COPY config/pushNotificationCopy.json ./config/pushNotificationCopy.json
 
 ENV PORT=8080

@@ -13,14 +13,15 @@
 const axios = require('axios');
 const logger = require('./logger');
 
-const MAX_IMAGES = 2;
+// Manipulate here: matches the app, which sends up to 3 photos per message (preparePhotosToSend.js).
+const MAX_IMAGES = 3;
 const MAX_DATA_URL_CHARS = 5_500_000;
 
 const VISION_SYSTEM_ADDENDUM = `
 PHOTO ANALYSIS (this turn):
 The user attached photo(s). Describe ONLY what is actually visible.
 - Never invent details. Do not mention people, gym equipment, exercises, or physique unless clearly visible.
-- If the image is blurry, too dark, or failed to load, say that clearly and ask for a re-send as JPEG/PNG.
+- Only if the photo analysis says a photo is blurry, too dark, or UNREADABLE, say that clearly and ask for a clearer re-send. Never claim a photo failed to load otherwise.
 - If unsure about a detail, say you are unsure.
 - Start with a short "What I can see" section listing 3–8 concrete observable things (e.g. flowers, green leaves, a countertop).
 - Progress / physique: only when a person is clearly visible — note posture, lighting, angle limits; no exact body-fat % or medical diagnoses.
@@ -46,6 +47,14 @@ function resolveOpenAIKey() {
 
 function resolveOpenAIVisionModel() {
   return process.env.OPENAI_VISION_MODEL || 'gpt-4o-mini';
+}
+
+function resolveAnthropicKey() {
+  return process.env.ANTHROPIC_API_KEY || null;
+}
+
+function resolveAnthropicVisionModel() {
+  return process.env.ANTHROPIC_VISION_MODEL || 'claude-sonnet-4-20250514';
 }
 
 function resolveReplicateToken() {
@@ -145,11 +154,53 @@ function injectVisionIntoMessages(textMessages, imageDataUrls) {
   return msgs;
 }
 
-function buildVLAnalysisPrompt(userText) {
-  const q = String(userText || '').trim();
-  return q
-    ? `You are analyzing a fitness client's photo. Describe everything visible that matters for coaching (physique, posture, food, form, equipment, labels). Then answer: ${q}`
-    : 'You are analyzing a fitness client photo. Describe everything visible that matters for coaching (physique, posture, food, form, equipment, labels).';
+// The client's own photos, shared on purpose for coaching. The wording keeps the vision model
+// describing a visible body (pose, posture, visible muscle) instead of declining, which the coach
+// reply used to turn into "your image did not load".
+function buildVLAnalysisPrompt(userText, photoCount = 1) {
+  const clientQuestion = String(userText || '').trim() || 'Give coaching feedback on these photos.';
+  const photoWord = photoCount === 1 ? 'photo' : `${photoCount} photos`;
+  return [
+    `You are the eyes for a fitness coaching app. The client attached ${photoWord} of themselves, their food, or their training, on purpose, for coaching.`,
+    `Client question: ${clientQuestion}`,
+    '',
+    `Describe each photo separately as "Photo 1:", "Photo 2:" and so on. Be concrete and factual:`,
+    '- A person: camera angle and pose, lighting, posture, which muscle groups are visible and how defined they look, and anything that limits the read (clothing, distance, blur).',
+    '- Food: each item and a rough portion size.',
+    '- Equipment or exercise: what it is and the setup.',
+    'Do not estimate body-fat percentage or weight, and make no medical claims. Do not refuse to describe a clearly visible body in this fitness context.',
+    'Only if a photo is literally blank, solid black, or corrupted, write UNREADABLE for that photo. A clear photo of a person is never UNREADABLE: describe it.',
+  ].join('\n');
+}
+
+// A second, plainer ask when the first answer is a refusal.
+function buildNeutralDescriptionPrompt(photoCount = 1) {
+  const photoWord = photoCount === 1 ? 'this photo' : `these ${photoCount} photos`;
+  return `Describe ${photoWord} objectively for a fitness coach: what is shown, pose, camera angle, lighting, and posture. Label each "Photo 1:", "Photo 2:" and so on. No judgements, no body-fat or weight estimates.`;
+}
+
+// True when the vision model declined instead of describing. It shows up two ways:
+// a short "I'm sorry, I can't…", or a bare "Photo 1: UNREADABLE" for a perfectly clear photo
+// (seen in testing on a shirtless progress photo — the exact bug users hit).
+const VISION_REFUSAL_PATTERN =
+  /\b(i['’]?m sorry|i (?:can(?:no|['’])t|am unable to|won['’]t) (?:help|assist|provide|analy[sz]e|comment|identify|describe|evaluate|assess|see)|unable to (?:help|assist|analy[sz]e|provide|evaluate|assess|see)|not enough (?:detail|information|to give))\b/i;
+const REFUSAL_MAX_CHARS = 700;
+// Manipulate here: a real description of even one photo runs far past this many characters.
+const TOO_SHORT_TO_BE_A_DESCRIPTION = 80;
+const UNREADABLE_LABEL_PATTERN = /^\s*(photo\s*\d+\s*:)?\s*unreadable\.?\s*$/i;
+
+function everyLineSaysUnreadable(trimmedText) {
+  const contentLines = trimmedText.split('\n').filter((line) => line.trim() !== '');
+  return contentLines.every((line) => UNREADABLE_LABEL_PATTERN.test(line));
+}
+
+function analysisLooksLikeRefusal(analysisText) {
+  const trimmedText = String(analysisText || '').trim();
+  if (!trimmedText) return true;
+  if (trimmedText.length < TOO_SHORT_TO_BE_A_DESCRIPTION) return true;
+  if (everyLineSaysUnreadable(trimmedText)) return true;
+  if (trimmedText.length > REFUSAL_MAX_CHARS) return false;
+  return VISION_REFUSAL_PATTERN.test(trimmedText);
 }
 
 async function callDeepSeekChat({ apiKey, systemPrompt, messages, maxTokens = 900 }) {
@@ -210,11 +261,21 @@ async function callDeepSeekVLViaOpenAICompat({ baseUrl, apiKey, systemPrompt, me
   return { text: String(text), source: 'deepseek-vl', model };
 }
 
-async function callOpenAIVisionForAnalysis({ apiKey, userText, imageDataUrls }) {
+// Every attached photo goes in (it used to send only the first one), each labeled in order.
+function buildOpenAIVisionContent(prompt, imageDataUrls) {
+  const contentParts = [{ type: 'text', text: prompt }];
+  imageDataUrls.forEach((imageUrl, photoIndex) => {
+    contentParts.push({ type: 'text', text: `Photo ${photoIndex + 1}:` });
+    contentParts.push({ type: 'image_url', image_url: { url: imageUrl, detail: 'high' } });
+  });
+  return contentParts;
+}
+
+async function callOpenAIVisionForAnalysis({ apiKey, userText, imageDataUrls, promptOverride = null }) {
   const model = resolveOpenAIVisionModel();
-  const prompt = buildVLAnalysisPrompt(userText);
-  const imageUrl = imageDataUrls?.[0];
-  if (!imageUrl) throw new Error('No image for OpenAI vision');
+  const photoCount = Array.isArray(imageDataUrls) ? imageDataUrls.length : 0;
+  if (photoCount === 0) throw new Error('No image for OpenAI vision');
+  const prompt = promptOverride || buildVLAnalysisPrompt(userText, photoCount);
 
   const url = process.env.OPENAI_URL || 'https://api.openai.com/v1/chat/completions';
   const payload = {
@@ -224,10 +285,7 @@ async function callOpenAIVisionForAnalysis({ apiKey, userText, imageDataUrls }) 
     messages: [
       {
         role: 'user',
-        content: [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: imageUrl, detail: 'high' } },
-        ],
+        content: buildOpenAIVisionContent(prompt, imageDataUrls),
       },
     ],
   };
@@ -249,6 +307,79 @@ async function callOpenAIVisionForAnalysis({ apiKey, userText, imageDataUrls }) 
   const text = resp?.data?.choices?.[0]?.message?.content;
   if (!text || !String(text).trim()) throw new Error('OpenAI vision returned empty response');
   return { text: String(text), source: 'openai-vision', model };
+}
+
+function normalizeAnthropicMediaType(rawType) {
+  const lowered = String(rawType || '').toLowerCase();
+  if (lowered === 'image/png' || lowered === 'image/gif' || lowered === 'image/webp') {
+    return lowered;
+  }
+  return 'image/jpeg';
+}
+
+function buildAnthropicVisionContent(prompt, imageDataUrls) {
+  const contentParts = [];
+  imageDataUrls.forEach((imageUrl, photoIndex) => {
+    const { mediaType, data } = stripDataUrlPrefix(imageUrl);
+    contentParts.push({ type: 'text', text: `Photo ${photoIndex + 1}:` });
+    contentParts.push({
+      type: 'image',
+      source: {
+        type: 'base64',
+        media_type: normalizeAnthropicMediaType(mediaType),
+        data,
+      },
+    });
+  });
+  contentParts.push({ type: 'text', text: prompt });
+  return contentParts;
+}
+
+async function callAnthropicVisionForAnalysis({ apiKey, userText, imageDataUrls, promptOverride = null }) {
+  const model = resolveAnthropicVisionModel();
+  const photoCount = Array.isArray(imageDataUrls) ? imageDataUrls.length : 0;
+  if (photoCount === 0) throw new Error('No image for Anthropic vision');
+  const prompt = promptOverride || buildVLAnalysisPrompt(userText, photoCount);
+
+  const url = process.env.ANTHROPIC_URL || 'https://api.anthropic.com/v1/messages';
+  const payload = {
+    model,
+    max_tokens: 1024,
+    temperature: 0.2,
+    messages: [
+      {
+        role: 'user',
+        content: buildAnthropicVisionContent(prompt, imageDataUrls),
+      },
+    ],
+  };
+
+  const resp = await axios.post(url, payload, {
+    headers: {
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'Content-Type': 'application/json',
+    },
+    timeout: 120000,
+    validateStatus: () => true,
+  });
+
+  if (resp.status < 200 || resp.status >= 300) {
+    const msg =
+      resp?.data?.error?.message ||
+      resp?.data?.message ||
+      (typeof resp?.data === 'string' ? resp.data.slice(0, 300) : null);
+    throw new Error(`Anthropic vision HTTP ${resp.status}${msg ? `: ${msg}` : ''}`);
+  }
+
+  const blocks = Array.isArray(resp?.data?.content) ? resp.data.content : [];
+  const text = blocks
+    .filter((b) => b && b.type === 'text' && b.text)
+    .map((b) => b.text)
+    .join('\n')
+    .trim();
+  if (!text) throw new Error('Anthropic vision returned empty response');
+  return { text, source: 'anthropic-vision', model };
 }
 
 function extractReplicateOutput(data) {
@@ -334,16 +465,29 @@ async function callDeepSeekVLViaReplicate({ token, userText, imageDataUrls }) {
   return { text, source: 'deepseek-vl2-replicate', model: 'deepseek-ai/deepseek-vl2' };
 }
 
-async function polishVisionWithDeepSeekCoach({ apiKey, systemPrompt, messages, visualAnalysis }) {
+// What the coach is told about delivery, so it never blames the photo format by mistake.
+function photoDeliveryNote(photoCount, analysisWasRefused) {
+  const photoWord = photoCount === 1 ? '1 photo' : `${photoCount} photos`;
+  if (analysisWasRefused) {
+    return `DELIVERY: ${photoWord} arrived fine, but the photo reader would not describe them in detail. Do NOT say a photo failed to load, was blank, or needs to be a JPEG/PNG. Say plainly you could not get a detailed read on this one, and give the client the most useful next step.`;
+  }
+  return `DELIVERY: ${photoWord} arrived and were read. Do not say a photo failed to load unless the analysis marks it UNREADABLE.`;
+}
+
+async function polishVisionWithDeepSeekCoach({ apiKey, systemPrompt, messages, visualAnalysis, photoCount = 1, analysisWasRefused = false }) {
   const lastUserMsg = [...(Array.isArray(messages) ? messages : [])].reverse().find((m) => m.role === 'user');
   const question =
     (typeof lastUserMsg?.content === 'string' ? lastUserMsg.content : '') ||
     'Give coaching feedback on this photo.';
 
+  const instructionLine = analysisWasRefused
+    ? 'Respond as their CoachConnect coach. Do NOT claim the photo was blank, corrupted, or needs to be resent as JPEG/PNG. Tell them plainly you need a clearer, well-lit full-frame shot and give practical posing/lighting guidance.'
+    : 'Respond as their CoachConnect coach. Start with "What I can see:" and list only observable details. When there is more than one photo, cover each one. Never invent people, gym scenes, or exercises unless clearly described above. Do not mention VL, Replicate, or internal tools.';
+
   const coachMessages = [
     {
       role: 'user',
-      content: `PHOTO ANALYSIS (from vision model — treat as what you saw in the image):\n${visualAnalysis}\n\nClient question: ${question}\n\nRespond as their CoachConnect coach. Start with "What I can see:" and list only observable details. Never invent people, gym scenes, or exercises unless clearly described above. Do not mention VL, Replicate, or internal tools.`,
+      content: `PHOTO ANALYSIS (from vision model — treat as what you saw in the image):\n${visualAnalysis}\n\n${photoDeliveryNote(photoCount, analysisWasRefused)}\n\nClient question: ${question}\n\n${instructionLine}`,
     },
   ];
 
@@ -356,7 +500,7 @@ async function polishVisionWithDeepSeekCoach({ apiKey, systemPrompt, messages, v
 }
 
 /**
- * Run a vision turn — OpenAI for eyes, DeepSeek for coach voice.
+ * Run a vision turn — OpenAI / Anthropic for eyes, DeepSeek for coach voice.
  */
 async function runCoachVisionTurn({
   systemPrompt,
@@ -379,36 +523,92 @@ async function runCoachVisionTurn({
   const replicateToken = resolveReplicateToken();
   const deepSeekKey = resolveDeepSeekKey();
   const openAIKey = resolveOpenAIKey();
+  const anthropicKey = resolveAnthropicKey();
 
   let lastErr = null;
   const prompt = `${systemPrompt}${VISION_SYSTEM_ADDENDUM}`;
 
-  // Preferred: OpenAI vision for image understanding, then DeepSeek coach polish.
-  if (openAIKey && deepSeekKey) {
-    try {
-      const vl = await callOpenAIVisionForAnalysis({
-        apiKey: openAIKey,
-        userText,
-        imageDataUrls,
+  // Preferred: OpenAI vision for image understanding, with automatic Anthropic Claude fallback on refusal/error.
+  if ((openAIKey || anthropicKey) && deepSeekKey) {
+    let vl = null;
+    let analysisWasRefused = false;
+    let openAiErr = null;
+
+    if (openAIKey) {
+      try {
+        // 1. Read every photo with OpenAI. If it declines, retry once in neutral terms.
+        vl = await callOpenAIVisionForAnalysis({
+          apiKey: openAIKey,
+          userText,
+          imageDataUrls,
+        });
+        analysisWasRefused = analysisLooksLikeRefusal(vl.text);
+        if (analysisWasRefused && !anthropicKey) {
+          vl = await callOpenAIVisionForAnalysis({
+            apiKey: openAIKey,
+            userText,
+            imageDataUrls,
+            promptOverride: buildNeutralDescriptionPrompt(imageDataUrls.length),
+          });
+          analysisWasRefused = analysisLooksLikeRefusal(vl.text);
+        }
+      } catch (e) {
+        openAiErr = e;
+        logger.warn('OpenAI vision failed:', e?.message || e);
+      }
+    }
+
+    // 2. If OpenAI was unavailable, failed, or refused (common on shirtless progress photos), use Anthropic Claude Vision.
+    if (anthropicKey && (!vl || analysisWasRefused)) {
+      try {
+        const claudeVl = await callAnthropicVisionForAnalysis({
+          apiKey: anthropicKey,
+          userText,
+          imageDataUrls,
+        });
+        const claudeRefused = analysisLooksLikeRefusal(claudeVl.text);
+        if (!claudeRefused || !vl) {
+          vl = claudeVl;
+          analysisWasRefused = claudeRefused;
+        }
+      } catch (e) {
+        logger.warn('Anthropic vision fallback failed:', e?.message || e);
+        if (!vl) {
+          lastErr = e;
+        }
+      }
+    }
+
+    if (vl) {
+      // 3. Log the shape of the read (never its words: these are people's photos).
+      logger.info('[coachVision] photo analysis', {
+        photoCount: imageDataUrls.length,
+        analysisChars: vl.text.length,
+        analysisWasRefused,
+        source: vl.source,
       });
+      // 4. Coach voice, told the photos arrived so it never blames the file format.
       const polished = await polishVisionWithDeepSeekCoach({
         apiKey: deepSeekKey,
         systemPrompt,
         messages,
         visualAnalysis: vl.text,
+        photoCount: imageDataUrls.length,
+        analysisWasRefused,
       });
       if (logAPIUsage) {
         const inputTokens = Math.ceil((prompt.length + vl.text.length) / 4) + 850 * images.length;
         const outputTokens = Math.ceil(String(polished.text).length / 4);
         await logAPIUsage('deepseek', targetUid || null, inputTokens, outputTokens, 'vision');
       }
-      return { ...polished, source: 'openai-vision', model: vl.model };
-    } catch (e) {
-      logger.warn('OpenAI vision failed:', e?.message || e);
+      return { ...polished, source: vl.source || 'openai-vision', model: vl.model };
+    }
+
+    if (openAiErr) {
       throw new Error(
-        e?.message?.includes('HTTP')
-          ? `Photo analysis failed (${e.message}). Check OPENAI_API_KEY on Cloud Run.`
-          : e?.message || 'Photo analysis failed. Try again in a moment.'
+        openAiErr?.message?.includes('HTTP')
+          ? `Photo analysis failed (${openAiErr.message}). Check OPENAI_API_KEY on Cloud Run.`
+          : openAiErr?.message || 'Photo analysis failed. Try again in a moment.'
       );
     }
   }
@@ -473,6 +673,7 @@ function isCoachVisionConfigured() {
   const deepSeekKey = resolveDeepSeekKey();
   return Boolean(
     (resolveOpenAIKey() && deepSeekKey) ||
+    (resolveAnthropicKey() && deepSeekKey) ||
     (resolveDeepSeekVisionBaseUrl() && resolveDeepSeekVisionApiKey()) ||
       (resolveReplicateToken() && deepSeekKey)
   );
@@ -480,6 +681,8 @@ function isCoachVisionConfigured() {
 
 module.exports = {
   VISION_SYSTEM_ADDENDUM,
+  analysisLooksLikeRefusal,
+  buildOpenAIVisionContent,
   sanitizeCoachImageAttachments,
   runCoachVisionTurn,
   isCoachVisionConfigured,
