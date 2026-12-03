@@ -1,5 +1,7 @@
 // Boot loading lock — one overlay stays mounted for the whole cold start.
-// Flow: provider counts locks → screens acquire/release → overlay opacity toggles; prism bar keeps looping.
+// Look: neo-brutal light. Off-white dotted paper, the CC logo in a chunky bordered card,
+//       "COACH CONNECT" in Outfit, and a thick outlined bar with a sliding brand gradient.
+// Flow: provider counts locks → screens acquire/release → overlay opacity toggles; the bar keeps sliding.
 // Used by: App.js (provider + overlay), LoginGate and ClientAppStart (lock while that tree is booting).
 
 import React, {
@@ -12,31 +14,52 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Animated, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import LoadingBarAnimation from './LoadingBarAnimation';
+import { LinearGradient } from 'expo-linear-gradient';
+import Reanimated, {
+  cancelAnimation,
+  Easing as ReanimatedEasing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
+import { getBrandLogoDetails } from '../../assets/logo/brandLogo';
 
 // ===== NAMED CONSTANTS =====
 
 // Starts at 1 so the overlay is visible on first paint, before any screen acquires a lock.
 const INITIAL_LOCK_COUNT = 1;
-// Manipulate here: bar width on the boot splash.
-const LOADING_BAR_WIDTH = 280;
-const STATUS_BAR_STYLE_LIGHT = 'light-content';
-const LOADING_COPY = 'Loading App Now!';
-const BRAND_LINE_1 = 'COACH';
-const BRAND_LINE_2 = 'CONNECT';
-const BRAND_TAGLINE = 'One Day or Day One!';
+const STATUS_BAR_STYLE_DARK = 'dark-content';
+const BRAND_WORDMARK = 'COACH CONNECT';
+const BRAND_TAGLINE = 'One day, or day one?';
 
-// Manipulate here: bounce timing for the three startup dots (loading-and-errors PNG 01).
-const DOT_BOUNCE_UP_MS = 280;
-const DOT_BOUNCE_DOWN_MS = 280;
-const DOT_LOOP_PAUSE_MS = 420;
-const DOT_TWO_DELAY_MS = 120;
-const DOT_THREE_DELAY_MS = 240;
-const DOT_LIFT_PX = 10;
-const DOT_TWO_EXTRA_LIFT_PX = 2;
-const DOT_THREE_EXTRA_LIFT_PX = 4;
+// Manipulate here: colors (match the app's light theme in colorPalette.js).
+const PAPER_COLOR = '#F2F2F0';
+const INK_COLOR = '#0A0A0A';
+const CARD_COLOR = '#FFFFFF';
+const MUTED_TEXT_COLOR = '#575757';
+const PAPER_DOT_COLOR = 'rgba(10,10,10,0.12)';
+const BRAND_GRADIENT_COLORS = ['#6206F1', '#BF25B9', '#EB2D85', '#FF6A1F'];
+
+// Manipulate here: sizes of the logo card and the loading bar.
+const LOGO_CARD_SIZE = 168;
+const LOGO_WIDTH = 120;
+const HARD_SHADOW_OFFSET = 7;
+const LOADING_BAR_WIDTH = 210;
+const LOADING_BAR_HEIGHT = 24;
+const LOADING_BAR_BORDER = 4;
+const SLIDER_SHARE_OF_BAR = 0.42;
+const PAPER_DOT_SPACING = 24;
+const PAPER_DOT_RADIUS = 1.6;
+
+// Manipulate here: animation timing.
+const SLIDER_LOOP_MS = 1200;
+const CARD_POP_IN_MS = 420;
+const CARD_START_SCALE = 0.86;
+const TEXT_FADE_IN_MS = 260;
 
 // vocab: createContext = shared acquire/release/visible bag for every screen under the provider
 const StartupLoadingCoverContext = createContext({
@@ -114,51 +137,98 @@ export function useStartupLoadingCoverLock(active) {
   }, [active, acquire, release]);
 }
 
-/** Three bouncing squares under the brand (loading-and-errors PNG 01). */
-function BouncingDots() {
-  const dotOneProgress = useRef(new Animated.Value(0)).current;
-  const dotTwoProgress = useRef(new Animated.Value(0)).current;
-  const dotThreeProgress = useRef(new Animated.Value(0)).current;
+/** Off-white paper with a soft dot grid behind everything. */
+function DottedPaperBackground() {
+  // vocab: Pattern = one tile (a single dot) that SVG repeats across the whole Rect
+  return (
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <Pattern id="paperDots" width={PAPER_DOT_SPACING} height={PAPER_DOT_SPACING} patternUnits="userSpaceOnUse">
+          <Circle cx={PAPER_DOT_SPACING / 2} cy={PAPER_DOT_SPACING / 2} r={PAPER_DOT_RADIUS} fill={PAPER_DOT_COLOR} />
+        </Pattern>
+      </Defs>
+      <Rect x="0" y="0" width="100%" height="100%" fill="url(#paperDots)" />
+    </Svg>
+  );
+}
 
-  // vocab: useEffect = start loops after mount; cleanup stops them when this unmounts
+/** The CC logo in a white card with a thick border and a hard black shadow. Pops in once. */
+function LogoCard() {
+  const popInProgress = useRef(new Animated.Value(0)).current;
+
+  // vocab: useEffect = start the pop-in after the first paint
   useEffect(() => {
-    const runningLoops = startAllThreeDotBounceLoops(
-      dotOneProgress,
-      dotTwoProgress,
-      dotThreeProgress,
+    const popInAnimation = buildCardPopInAnimation(popInProgress);
+    popInAnimation.start();
+    return () => popInAnimation.stop();
+  }, [popInProgress]);
+
+  const logoDetails = getBrandLogoDetails(true);
+  const logoHeight = LOGO_WIDTH / logoDetails.aspect;
+  const popInStyle = popInStyleFromProgress(popInProgress);
+
+  return (
+    <Animated.View style={[styles.logoCardWrap, popInStyle]}>
+      <View style={styles.logoCardShadow} />
+      <View style={styles.logoCard}>
+        <Image source={logoDetails.source} style={{ width: LOGO_WIDTH, height: logoHeight }} resizeMode="contain" />
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * Text that fades in once the custom fonts are ready, so it never flashes in the system font.
+ * @param {{ fontsReady: boolean, style: any, children: string }} props
+ */
+function FontSafeText({ fontsReady, style, children }) {
+  const fadeInProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!fontsReady) return;
+    Animated.timing(fadeInProgress, { toValue: 1, duration: TEXT_FADE_IN_MS, useNativeDriver: true }).start();
+  }, [fontsReady, fadeInProgress]);
+
+  // Before the fonts load, hold the space with invisible system-font text (never ask for Outfit early).
+  if (!fontsReady) {
+    return <Text style={[style, styles.invisibleText, { fontFamily: undefined }]}>{children}</Text>;
+  }
+  return <Animated.Text style={[style, { opacity: fadeInProgress }]}>{children}</Animated.Text>;
+}
+
+/** Thick outlined bar with a brand-gradient piece sliding through it on a loop. */
+function SlidingGradientBar() {
+  const insideWidth = LOADING_BAR_WIDTH - LOADING_BAR_BORDER * 2;
+  const sliderWidth = insideWidth * SLIDER_SHARE_OF_BAR;
+  // vocab: useSharedValue = a number that lives on the UI thread (Reanimated), so the loop never stutters
+  const slidePosition = useSharedValue(-sliderWidth);
+
+  useEffect(() => {
+    // vocab: withRepeat(..., -1) = loop forever; each lap slides fully hidden-left → fully hidden-right
+    slidePosition.value = withRepeat(
+      withTiming(insideWidth, { duration: SLIDER_LOOP_MS, easing: ReanimatedEasing.inOut(ReanimatedEasing.quad) }),
+      -1,
+      false,
     );
-    return () => stopAllDotBounceLoops(runningLoops);
-  }, [dotOneProgress, dotTwoProgress, dotThreeProgress]);
+    return () => cancelAnimation(slidePosition);
+  }, [slidePosition, insideWidth]);
 
-  const dotOneStyle = translateStyleForDotProgress(dotOneProgress, 0);
-  const dotTwoStyle = translateStyleForDotProgress(dotTwoProgress, DOT_TWO_EXTRA_LIFT_PX);
-  const dotThreeStyle = translateStyleForDotProgress(dotThreeProgress, DOT_THREE_EXTRA_LIFT_PX);
+  // vocab: useAnimatedStyle = style that updates every frame from the shared value
+  const slideStyle = useAnimatedStyle(() => ({ transform: [{ translateX: slidePosition.value }] }));
 
   return (
-    <View style={styles.dotsRow}>
-      <Animated.View style={[styles.dot, dotOneStyle]} />
-      <Animated.View style={[styles.dot, styles.dotMid, dotTwoStyle]} />
-      <Animated.View style={[styles.dot, styles.dotLow, dotThreeStyle]} />
-    </View>
-  );
-}
-
-function BootBrandBlock() {
-  return (
-    <View style={styles.brandBlock}>
-      <Text style={styles.brand}>{BRAND_LINE_1}</Text>
-      <Text style={styles.brand}>{BRAND_LINE_2}</Text>
-      <Text style={styles.tagline}>{BRAND_TAGLINE}</Text>
-    </View>
-  );
-}
-
-function BootLoaderBlock() {
-  return (
-    <View style={styles.loaderBlock}>
-      <BouncingDots />
-      <LoadingBarAnimation width={LOADING_BAR_WIDTH} />
-      <Text style={styles.loadingCopy}>{LOADING_COPY}</Text>
+    <View style={styles.barWrap}>
+      <View style={styles.barShadow} />
+      <View style={styles.barTrack}>
+        <Reanimated.View style={[{ width: sliderWidth, height: '100%' }, slideStyle]}>
+          <LinearGradient
+            colors={BRAND_GRADIENT_COLORS}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={styles.sliderFill}
+          />
+        </Reanimated.View>
+      </View>
     </View>
   );
 }
@@ -166,10 +236,11 @@ function BootLoaderBlock() {
 // ===== MAIN FUNCTION =====
 
 /**
- * Always mounted. Opacity toggles only — the prism animation keeps running underneath.
+ * Always mounted. Opacity toggles only — the bar keeps sliding underneath.
+ * @param {{ fontsReady?: boolean }} props - App.js passes whether Outfit has loaded.
  * @returns {React.ReactElement}
  */
-export function StartupLoadingCoverOverlay() {
+export function StartupLoadingCoverOverlay({ fontsReady = false }) {
   const { visible } = useStartupLoadingCover();
   const overlayIsHidden = !visible;
   const blockTouches = visible;
@@ -180,20 +251,26 @@ export function StartupLoadingCoverOverlay() {
   const touchMode = blockTouches ? 'auto' : 'none';
 
   // 1. Stay mounted; hide with opacity so the bar never restarts when lockCount hits 0.
-  // 2. Poster brand + bouncing dots + prism bar match Design Law startup PNG.
+  // 2. Paper background, then logo card → wordmark → loading bar in the middle.
+  // 3. Tagline sits at the bottom. Text waits for the fonts so it never flashes.
   return (
     <View
       style={overlayStyleList}
       pointerEvents={touchMode}
       collapsable={false}
     >
-      <SafeAreaView style={styles.screen}>
-        <StatusBar barStyle={STATUS_BAR_STYLE_LIGHT} />
-        <View style={styles.poster}>
-          <BootBrandBlock />
-          <BootLoaderBlock />
-        </View>
-      </SafeAreaView>
+      <View style={styles.screen}>
+        <DottedPaperBackground />
+        <SafeAreaView style={styles.safeArea}>
+          <StatusBar barStyle={STATUS_BAR_STYLE_DARK} />
+          <View style={styles.centerColumn}>
+            <LogoCard />
+            <FontSafeText fontsReady={fontsReady} style={styles.wordmark}>{BRAND_WORDMARK}</FontSafeText>
+            <SlidingGradientBar />
+          </View>
+          <FontSafeText fontsReady={fontsReady} style={styles.tagline}>{BRAND_TAGLINE}</FontSafeText>
+        </SafeAreaView>
+      </View>
     </View>
   );
 }
@@ -204,7 +281,7 @@ export function StartupLoadingCoverOverlay() {
  */
 export function BootSuspenseFallback() {
   // 1. Hold the overlay for the whole lazy load.
-  // 2. Paint a dark fill underneath so nothing flashes white behind the poster.
+  // 2. Paint the same paper color underneath so nothing flashes behind the cover.
   useStartupLoadingCoverLock(true);
   return <View style={styles.fill} />;
 }
@@ -241,56 +318,21 @@ function dropCoverLockIfStillHeld(isHoldingCoverRef, release) {
   isHoldingCoverRef.current = false;
 }
 
-function buildOneDotBounceLoop(dotValue, startDelayMs) {
-  // vocab: Animated.loop / sequence = RN timing chain that repeats forever until stop()
-  return Animated.loop(
-    Animated.sequence([
-      Animated.delay(startDelayMs),
-      Animated.timing(dotValue, {
-        toValue: 1,
-        duration: DOT_BOUNCE_UP_MS,
-        useNativeDriver: true,
-      }),
-      Animated.timing(dotValue, {
-        toValue: 0,
-        duration: DOT_BOUNCE_DOWN_MS,
-        useNativeDriver: true,
-      }),
-      Animated.delay(DOT_LOOP_PAUSE_MS),
-    ]),
-  );
+function buildCardPopInAnimation(popInProgress) {
+  // vocab: Easing.back = overshoots a little at the end, so the card "pops" instead of sliding
+  return Animated.timing(popInProgress, {
+    toValue: 1,
+    duration: CARD_POP_IN_MS,
+    easing: Easing.out(Easing.back(1.6)),
+    useNativeDriver: true,
+  });
 }
 
-function startAllThreeDotBounceLoops(dotOneProgress, dotTwoProgress, dotThreeProgress) {
-  const dotOneLoop = buildOneDotBounceLoop(dotOneProgress, 0);
-  const dotTwoLoop = buildOneDotBounceLoop(dotTwoProgress, DOT_TWO_DELAY_MS);
-  const dotThreeLoop = buildOneDotBounceLoop(dotThreeProgress, DOT_THREE_DELAY_MS);
-  const runningLoops = [dotOneLoop, dotTwoLoop, dotThreeLoop];
-  for (let loopIndex = 0; loopIndex < runningLoops.length; loopIndex += 1) {
-    runningLoops[loopIndex].start();
-  }
-  return runningLoops;
-}
-
-function stopAllDotBounceLoops(runningLoops) {
-  for (let loopIndex = 0; loopIndex < runningLoops.length; loopIndex += 1) {
-    runningLoops[loopIndex].stop();
-  }
-}
-
-function translateStyleForDotProgress(dotValue, extraLiftPx) {
-  const peakLift = DOT_LIFT_PX + extraLiftPx;
-  return {
-    transform: [
-      {
-        // vocab: interpolate = map 0→1 progress into pixels of upward lift
-        translateY: dotValue.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0, -peakLift],
-        }),
-      },
-    ],
-  };
+function popInStyleFromProgress(popInProgress) {
+  // vocab: interpolate = map 0→1 progress into the real values (scale and opacity)
+  const scale = popInProgress.interpolate({ inputRange: [0, 1], outputRange: [CARD_START_SCALE, 1] });
+  const opacity = popInProgress.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] });
+  return { opacity, transform: [{ scale }] };
 }
 
 const styles = StyleSheet.create({
@@ -304,42 +346,85 @@ const styles = StyleSheet.create({
   },
   fill: {
     flex: 1,
-    backgroundColor: '#0A0A0A',
+    backgroundColor: PAPER_COLOR,
   },
   screen: {
     flex: 1,
-    backgroundColor: '#0A0A0A',
+    backgroundColor: PAPER_COLOR,
   },
-  poster: {
+  safeArea: {
     flex: 1,
-    paddingHorizontal: 28,
-    paddingTop: 48,
-    paddingBottom: 56,
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 40,
   },
-  brandBlock: { gap: 4 },
-  brand: {
-    color: '#FFFFFF',
-    fontSize: 44,
-    fontWeight: '900',
-    letterSpacing: -1.2,
-    lineHeight: 48,
+  centerColumn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 30,
+  },
+  logoCardWrap: {
+    width: LOGO_CARD_SIZE + HARD_SHADOW_OFFSET,
+    height: LOGO_CARD_SIZE + HARD_SHADOW_OFFSET,
+  },
+  logoCardShadow: {
+    position: 'absolute',
+    left: HARD_SHADOW_OFFSET,
+    top: HARD_SHADOW_OFFSET,
+    width: LOGO_CARD_SIZE,
+    height: LOGO_CARD_SIZE,
+    borderRadius: 38,
+    backgroundColor: INK_COLOR,
+  },
+  logoCard: {
+    width: LOGO_CARD_SIZE,
+    height: LOGO_CARD_SIZE,
+    borderRadius: 38,
+    borderWidth: 4,
+    borderColor: INK_COLOR,
+    backgroundColor: CARD_COLOR,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wordmark: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 32,
+    letterSpacing: 1,
+    color: INK_COLOR,
+  },
+  invisibleText: {
+    opacity: 0,
+  },
+  barWrap: {
+    width: LOADING_BAR_WIDTH + 4,
+    height: LOADING_BAR_HEIGHT + 4,
+  },
+  barShadow: {
+    position: 'absolute',
+    left: 4,
+    top: 4,
+    width: LOADING_BAR_WIDTH,
+    height: LOADING_BAR_HEIGHT,
+    borderRadius: 999,
+    backgroundColor: INK_COLOR,
+  },
+  barTrack: {
+    width: LOADING_BAR_WIDTH,
+    height: LOADING_BAR_HEIGHT,
+    borderRadius: 999,
+    borderWidth: LOADING_BAR_BORDER,
+    borderColor: INK_COLOR,
+    backgroundColor: CARD_COLOR,
+    overflow: 'hidden',
+  },
+  sliderFill: {
+    flex: 1,
+    borderRadius: 999,
   },
   tagline: {
-    marginTop: 10,
-    color: '#FFFFFF',
+    fontFamily: 'Outfit_600SemiBold',
     fontSize: 16,
-    fontWeight: '700',
-    fontStyle: 'italic',
-  },
-  loaderBlock: { gap: 14, alignItems: 'flex-start' },
-  dotsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: 28 },
-  dot: { width: 10, height: 10, backgroundColor: '#FFFFFF', borderRadius: 2 },
-  dotMid: { marginBottom: 4 },
-  dotLow: { marginBottom: 8 },
-  loadingCopy: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    color: MUTED_TEXT_COLOR,
   },
 });

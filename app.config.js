@@ -28,9 +28,9 @@ module.exports = {
     scheme: 'coachconnect',
     icon: './assets/icon.png',
     splash: {
-      image: './assets/splash.png',
+      image: './assets/icon.png',
       resizeMode: 'contain',
-      backgroundColor: '#000000',
+      backgroundColor: '#F2F2F0',
     },
     plugins: [
       ['expo-camera', { cameraPermission: 'Allow Coach Connect to access your camera for progress photos and barcode scanning.' }],

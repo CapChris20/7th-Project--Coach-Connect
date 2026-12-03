@@ -132,7 +132,7 @@ export default function App() {
       <SafeAreaProvider>
         <StartupLoadingCoverProvider>
           {/* Overlay stays mounted for the whole boot — animation never remounts */}
-          <StartupLoadingCoverOverlay />
+          <StartupLoadingCoverOverlay fontsReady={fontsLoaded} />
           {fontsLoaded ? (
             <>
               <ThemeProvider>
