@@ -14,6 +14,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Crypto from 'expo-crypto';
 import { useTheme } from '../../look-and-feel/lightDarkMode';
 import NbButton from '../../look-and-feel/NbButton';
 import NbSheet from '../../look-and-feel/NbSheet';
@@ -119,7 +120,8 @@ function newChargeIdempotencyKey() {
   if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
     return cryptoApi.randomUUID();
   }
-  return `cc_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+  // No built-in crypto on this phone: use expo-crypto's secure random id instead of Math.random().
+  return Crypto.randomUUID();
 }
 
 /**

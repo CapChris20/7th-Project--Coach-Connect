@@ -24,6 +24,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { signOut } from 'firebase/auth';
 import * as Haptics from 'expo-haptics';
+import * as Crypto from 'expo-crypto';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../look-and-feel/lightDarkMode';
 import { auth, db } from '../app-start/cloudConnection';
@@ -569,12 +570,18 @@ export default function NewUserSetupScreen({
     throw new Error(`Request failed: ${path} (tried: ${tried.join(', ')})`);
   };
 
-  /** Build one XXX-XXX invite code from random A–Z / 0–9 chars. */
+  /** Build one XXX-XXX invite code from random A–Z / 0–9 letters. */
   const buildRandomInviteCode = () => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    const part1 = Array.from({ length: 3 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-    const part2 = Array.from({ length: 3 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-    return `${part1}-${part2}`;
+    const allowedLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    // Invite codes link clients to a trainer, so they must not be guessable:
+    // use the phone's secure random bytes, never Math.random().
+    // vocab: getRandomBytes(6) = six random numbers from 0 to 255
+    const randomBytes = Crypto.getRandomBytes(6);
+    let codeLetters = '';
+    for (const randomByte of randomBytes) {
+      codeLetters += allowedLetters[randomByte % allowedLetters.length];
+    }
+    return `${codeLetters.slice(0, 3)}-${codeLetters.slice(3)}`;
   };
 
   /** Ask the server if this invite code is free; on network error, assume unique. */
