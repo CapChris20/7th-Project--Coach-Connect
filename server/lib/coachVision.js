@@ -50,11 +50,19 @@ function resolveOpenAIVisionModel() {
 }
 
 function resolveAnthropicKey() {
-  return process.env.ANTHROPIC_API_KEY || null;
+  return process.env.ANTHROPIC_API_KEY || process.env.EXPO_PUBLIC_CLAUDE_API_KEY || null;
 }
 
 function resolveAnthropicVisionModel() {
-  return process.env.ANTHROPIC_VISION_MODEL || 'claude-sonnet-4-20250514';
+  return process.env.ANTHROPIC_VISION_MODEL || 'claude-sonnet-4-6';
+}
+
+function resolveGeminiKey() {
+  return process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || null;
+}
+
+function resolveGeminiVisionModel() {
+  return process.env.GEMINI_VISION_MODEL || 'gemini-3.5-flash-lite';
 }
 
 function resolveReplicateToken() {
@@ -382,6 +390,70 @@ async function callAnthropicVisionForAnalysis({ apiKey, userText, imageDataUrls,
   return { text, source: 'anthropic-vision', model };
 }
 
+function buildGeminiVisionParts(prompt, imageDataUrls) {
+  const parts = [];
+  imageDataUrls.forEach((imageUrl, photoIndex) => {
+    const { mediaType, data } = stripDataUrlPrefix(imageUrl);
+    parts.push({ text: `Photo ${photoIndex + 1}:` });
+    parts.push({
+      inlineData: {
+        mimeType: normalizeAnthropicMediaType(mediaType),
+        data,
+      },
+    });
+  });
+  parts.push({ text: prompt });
+  return parts;
+}
+
+async function callGeminiVisionForAnalysis({ apiKey, userText, imageDataUrls, promptOverride = null }) {
+  const model = resolveGeminiVisionModel();
+  const photoCount = Array.isArray(imageDataUrls) ? imageDataUrls.length : 0;
+  if (photoCount === 0) throw new Error('No image for Gemini vision');
+  const prompt = promptOverride || buildVLAnalysisPrompt(userText, photoCount);
+
+  const baseUrl = (process.env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
+  const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: buildGeminiVisionParts(prompt, imageDataUrls),
+      },
+    ],
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: 1024,
+    },
+  };
+
+  const resp = await axios.post(url, payload, {
+    headers: {
+      'x-goog-api-key': apiKey,
+      'Content-Type': 'application/json',
+    },
+    timeout: 120000,
+    validateStatus: () => true,
+  });
+
+  if (resp.status < 200 || resp.status >= 300) {
+    const msg =
+      resp?.data?.error?.message ||
+      resp?.data?.message ||
+      (typeof resp?.data === 'string' ? resp.data.slice(0, 300) : null);
+    throw new Error(`Gemini vision HTTP ${resp.status}${msg ? `: ${msg}` : ''}`);
+  }
+
+  const parts = resp?.data?.candidates?.[0]?.content?.parts || [];
+  const text = parts
+    .filter((p) => p && p.text)
+    .map((p) => p.text)
+    .join('\n')
+    .trim();
+  if (!text) throw new Error('Gemini vision returned empty response');
+  return { text, source: 'gemini-vision', model };
+}
+
 function extractReplicateOutput(data) {
   const out = data?.output;
   const text = Array.isArray(out) ? out.join('') : typeof out === 'string' ? out : '';
@@ -522,30 +594,31 @@ async function runCoachVisionTurn({
   const visionApiKey = resolveDeepSeekVisionApiKey();
   const replicateToken = resolveReplicateToken();
   const deepSeekKey = resolveDeepSeekKey();
+  const geminiKey = resolveGeminiKey();
   const openAIKey = resolveOpenAIKey();
   const anthropicKey = resolveAnthropicKey();
 
   let lastErr = null;
   const prompt = `${systemPrompt}${VISION_SYSTEM_ADDENDUM}`;
 
-  // Preferred: OpenAI vision for image understanding, with automatic Anthropic Claude fallback on refusal/error.
-  if ((openAIKey || anthropicKey) && deepSeekKey) {
+  // Preferred: Gemini vision first (fast, free-tier/low-cost, reliable on fitness photos),
+  // with automatic fallback to Anthropic Claude Vision and OpenAI Vision.
+  if ((geminiKey || anthropicKey || openAIKey) && deepSeekKey) {
     let vl = null;
     let analysisWasRefused = false;
-    let openAiErr = null;
+    let primaryErr = null;
 
-    if (openAIKey) {
+    if (geminiKey) {
       try {
-        // 1. Read every photo with OpenAI. If it declines, retry once in neutral terms.
-        vl = await callOpenAIVisionForAnalysis({
-          apiKey: openAIKey,
+        vl = await callGeminiVisionForAnalysis({
+          apiKey: geminiKey,
           userText,
           imageDataUrls,
         });
         analysisWasRefused = analysisLooksLikeRefusal(vl.text);
-        if (analysisWasRefused && !anthropicKey) {
-          vl = await callOpenAIVisionForAnalysis({
-            apiKey: openAIKey,
+        if (analysisWasRefused && !anthropicKey && !openAIKey) {
+          vl = await callGeminiVisionForAnalysis({
+            apiKey: geminiKey,
             userText,
             imageDataUrls,
             promptOverride: buildNeutralDescriptionPrompt(imageDataUrls.length),
@@ -553,12 +626,11 @@ async function runCoachVisionTurn({
           analysisWasRefused = analysisLooksLikeRefusal(vl.text);
         }
       } catch (e) {
-        openAiErr = e;
-        logger.warn('OpenAI vision failed:', e?.message || e);
+        primaryErr = e;
+        logger.warn('Gemini vision failed:', e?.message || e);
       }
     }
 
-    // 2. If OpenAI was unavailable, failed, or refused (common on shirtless progress photos), use Anthropic Claude Vision.
     if (anthropicKey && (!vl || analysisWasRefused)) {
       try {
         const claudeVl = await callAnthropicVisionForAnalysis({
@@ -573,21 +645,46 @@ async function runCoachVisionTurn({
         }
       } catch (e) {
         logger.warn('Anthropic vision fallback failed:', e?.message || e);
-        if (!vl) {
-          lastErr = e;
+        if (!primaryErr) primaryErr = e;
+      }
+    }
+
+    if (openAIKey && (!vl || analysisWasRefused)) {
+      try {
+        let openAiVl = await callOpenAIVisionForAnalysis({
+          apiKey: openAIKey,
+          userText,
+          imageDataUrls,
+        });
+        let openAiRefused = analysisLooksLikeRefusal(openAiVl.text);
+        if (openAiRefused) {
+          openAiVl = await callOpenAIVisionForAnalysis({
+            apiKey: openAIKey,
+            userText,
+            imageDataUrls,
+            promptOverride: buildNeutralDescriptionPrompt(imageDataUrls.length),
+          });
+          openAiRefused = analysisLooksLikeRefusal(openAiVl.text);
         }
+        if (!openAiRefused || !vl) {
+          vl = openAiVl;
+          analysisWasRefused = openAiRefused;
+        }
+      } catch (e) {
+        logger.warn('OpenAI vision fallback failed:', e?.message || e);
+        if (!primaryErr) primaryErr = e;
       }
     }
 
     if (vl) {
-      // 3. Log the shape of the read (never its words: these are people's photos).
+      // Log the shape of the read (never its words: these are people's photos).
       logger.info('[coachVision] photo analysis', {
         photoCount: imageDataUrls.length,
         analysisChars: vl.text.length,
         analysisWasRefused,
         source: vl.source,
       });
-      // 4. Coach voice, told the photos arrived so it never blames the file format.
+      // Coach voice, told the photos arrived so it never blames the file format.
       const polished = await polishVisionWithDeepSeekCoach({
         apiKey: deepSeekKey,
         systemPrompt,
@@ -601,14 +698,14 @@ async function runCoachVisionTurn({
         const outputTokens = Math.ceil(String(polished.text).length / 4);
         await logAPIUsage('deepseek', targetUid || null, inputTokens, outputTokens, 'vision');
       }
-      return { ...polished, source: vl.source || 'openai-vision', model: vl.model };
+      return { ...polished, source: vl.source || 'gemini-vision', model: vl.model };
     }
 
-    if (openAiErr) {
+    if (primaryErr) {
       throw new Error(
-        openAiErr?.message?.includes('HTTP')
-          ? `Photo analysis failed (${openAiErr.message}). Check OPENAI_API_KEY on Cloud Run.`
-          : openAiErr?.message || 'Photo analysis failed. Try again in a moment.'
+        primaryErr?.message?.includes('HTTP')
+          ? `Photo analysis failed (${primaryErr.message}). Check GEMINI_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY on Cloud Run.`
+          : primaryErr?.message || 'Photo analysis failed. Try again in a moment.'
       );
     }
   }
@@ -672,6 +769,7 @@ async function runCoachVisionTurn({
 function isCoachVisionConfigured() {
   const deepSeekKey = resolveDeepSeekKey();
   return Boolean(
+    (resolveGeminiKey() && deepSeekKey) ||
     (resolveOpenAIKey() && deepSeekKey) ||
     (resolveAnthropicKey() && deepSeekKey) ||
     (resolveDeepSeekVisionBaseUrl() && resolveDeepSeekVisionApiKey()) ||
