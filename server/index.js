@@ -158,6 +158,14 @@ const allowedOrigins = [
   /^http:\/\/localhost/,
   /^http:\/\/127\.0\.0\.1/,
   /^exp:\/\//,
+  // The Coach Connect landing site: its waitlist creates the app login and finishes
+  // onboarding through /api/onboarding/*, so the browser must be allowed to call the API.
+  'https://coachconnect.surge.sh',
+  // Surge preview links for the same site, like https://1234--coachconnect.surge.sh
+  /^https:\/\/[a-z0-9-]+--coachconnect\.surge\.sh$/,
+  // The landing site's own domain (www redirects to the root, but allow both).
+  'https://coachconnect.live',
+  'https://www.coachconnect.live',
   // Add your production domain(s) here, e.g.:
   // 'https://anatrox.app',
 ];
