@@ -178,7 +178,7 @@ export function IapProPlanSetup({ userId, children }) {
   }, [userId]);
 
   const loadStoreProducts = useCallback(async () => {
-    await fetchSubscriptionProductsFromStore({
+    return fetchSubscriptionProductsFromStore({
       storeKitIsConnected,
       fetchProducts,
       setProductsAttempted,
@@ -409,11 +409,12 @@ async function fetchSubscriptionProductsFromStore({
 
   setProductsAttempted(true);
   try {
-    await fetchProducts({
+    const fetchedProducts = await fetchProducts({
       skus: TRAINER_SUBSCRIPTION_PRODUCT_IDS,
       type: SUBSCRIPTION_PRODUCT_TYPE,
     });
     setLastError(null);
+    return Array.isArray(fetchedProducts) ? fetchedProducts : [];
   } catch (error) {
     warnFetchProductsDevError(error);
     setLastError({
@@ -421,6 +422,7 @@ async function fetchSubscriptionProductsFromStore({
       message:
         `Could not load subscriptions from the App Store. Confirm ${TRAINER_PRO_MONTHLY_PRODUCT_ID} is Ready to Submit in App Store Connect, and this device is signed into a Sandbox Apple ID.`,
     });
+    return [];
   }
 }
 
@@ -449,9 +451,13 @@ async function requestProSubscriptionPurchase({
     return;
   }
 
+  let latestSubscriptions = storeKitSubscriptions;
   if (!storeProducts[storeKitSku]) {
     try {
-      await loadStoreProducts();
+      const freshlyFetched = await loadStoreProducts();
+      if (Array.isArray(freshlyFetched) && freshlyFetched.length > 0) {
+        latestSubscriptions = freshlyFetched;
+      }
     } catch (ignoredError) {
       /* lastError already set inside loadStoreProducts */
     }
@@ -459,7 +465,7 @@ async function requestProSubscriptionPurchase({
 
   const skuStillMissing = isSkuMissingFromStore(
     storeProducts,
-    storeKitSubscriptions,
+    latestSubscriptions,
     storeKitSku,
   );
   if (skuStillMissing) {
