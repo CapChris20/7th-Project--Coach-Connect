@@ -1,4 +1,4 @@
-// Hero disclaimer on food search: "verify before you log" plus calorie/protein/macro pills.
+// Hero disclaimer on food search: where the numbers come from, that they are close estimates, plus calorie/protein/macro pills.
 // Flow: pick dark vs light colors → always-expanded card → feature pills. No collapse.
 // Used by: FoodSearchScreen idle browse state.
 
@@ -77,14 +77,15 @@ export default function FoodSearchAccuracyHeroCard({ isDark = true }) {
               <View style={styles.headerTextCol}>
                 <Text style={[styles.label, { color: colors.labelColor }]}>Nutrition data</Text>
                 <Text style={[styles.headline, { color: colors.headlineColor }]}>
-                  Verify before you log
+                  Close estimates, not exact
                 </Text>
               </View>
             </View>
 
             <Text style={[styles.subhead, { color: colors.subheadColor }]}>
-              Numbers come from trusted food databases and restaurant menus. Labels change often,
-              so double-check serving sizes or edit entries after logging.
+              Numbers come from USDA FoodData Central, FatSecret, Open Food Facts (for barcodes) and
+              restaurants&apos; published menus, and we compare sources where we can. Portions and recipes
+              vary, so check the serving size, or edit an entry after logging.
             </Text>
 
             <View style={styles.pillsRow}>

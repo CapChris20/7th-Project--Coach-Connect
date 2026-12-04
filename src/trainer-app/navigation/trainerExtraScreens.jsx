@@ -23,6 +23,7 @@ import CreateWorkoutPlanScreen from '../../workouts/create-plan/CreateWorkoutPla
 import TrainerWeeklyReportScreen from '../../for-both/weekly-report/WeeklyReportScreen';
 import ManualWorkoutPlanBuilderScreen from '../workout-plans/ManualWorkoutPlanBuilderScreen';
 import EarningsScreen from '../earnings/EarningsScreen';
+import InviteClientsScreen from '../invite-clients/InviteClientsScreen';
 import AddFilePopup from '../../for-both/files-and-notes/viewers/AddFilePopup';
 import { useSubscription } from '../../trainer-pro-plan/ProPlanSetup';
 import { TRAINER_PLATFORM_SUBSCRIPTION_ENABLED } from '../../trainer-pro-plan/proPlanSwitches';
@@ -424,4 +425,20 @@ export function TrainerManualPlanBuilderScreen() {
 export function TrainerEarningsScreen() {
   const shell = useTrainerAppStartShell();
   return withNav(<EarningsScreen />, shell);
+}
+
+/**
+ * Trainer inviting clients by code, including clients moving over from another app.
+ * @returns {import('react').ReactElement}
+ */
+export function TrainerInviteClientsScreen() {
+  const shell = useTrainerAppStartShell();
+  return withNav(
+    <InviteClientsScreen
+      onClose={shell.rootGoBack}
+      inviteCode={shell.trainerProfileDoc?.inviteCode || null}
+      onContactSupport={shell.openContactSupport}
+    />,
+    shell
+  );
 }

@@ -57,6 +57,7 @@ export const TRAINER_ROUTES = {
   WorkoutGenerator: 'TrainerWorkoutGenerator',
   PlanViewer: 'TrainerPlanViewer',
   Payments: 'TrainerPayments',
+  InviteClients: 'TrainerInviteClients',
 };
 
 // ===== HELPER FUNCTIONS =====

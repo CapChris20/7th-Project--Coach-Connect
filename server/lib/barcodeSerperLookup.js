@@ -4,6 +4,7 @@
  */
 
 const axios = require('axios');
+const { recordSerperQuery } = require('./serperUsageLog');
 const { resolveBarcodeBrand: resolveFoodBrandLabel } = require('../../src/nutrition/food-details/tidyBrandName');
 
 const SERPER_JUNK_PATTERN =
@@ -161,6 +162,7 @@ function extractSuggestedSearchNames(organic, barcode) {
 }
 
 async function runSerperSearch(apiKey, query, num = 6) {
+  recordSerperQuery('barcode');
   const res = await axios.post(
     'https://google.serper.dev/search',
     { q: query, num },

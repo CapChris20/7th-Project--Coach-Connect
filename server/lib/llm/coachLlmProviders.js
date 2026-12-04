@@ -190,11 +190,44 @@ async function logAPIUsage(apiName, userId, inputTokens, outputTokens, status) {
   }
 }
 
+// Month-to-date spend per API, summed from the daily docs logAPIUsage and
+// recordSerperQuery write. Cached for 5 minutes so busy searches don't re-read
+// up to 31 docs on every request.
+const MONTH_SPEND_CACHE_MS = 5 * 60 * 1000;
+const monthSpendCache = new Map();
+
+async function getMonthToDateSpend(db, apiName) {
+  const cached = monthSpendCache.get(apiName);
+  if (cached && Date.now() - cached.at < MONTH_SPEND_CACHE_MS) return cached.spent;
+
+  const [year, month, day] = isoDateKey().split('-');
+  const refs = [];
+  for (let d = 1; d <= Number(day); d += 1) {
+    const dateKey = `${year}-${month}-${String(d).padStart(2, '0')}`;
+    refs.push(db.collection('analytics').doc('api-usage').collection(dateKey).doc(String(apiName)));
+  }
+  const snaps = await db.getAll(...refs);
+  const spent = snaps.reduce(
+    (sum, snap) => sum + (snap.exists ? Number(snap.data()?.cost) || 0 : 0),
+    0
+  );
+  monthSpendCache.set(apiName, { spent, at: Date.now() });
+  return spent;
+}
+
+// True while this month's spend on apiName is under its cap in config/apiCosts.js.
+// Fails open: if the spend can't be read, the feature stays on.
+// (Before Dec 2026 this passed the Firestore handle instead of the amount spent,
+// which always read as "over budget" and switched Serper food search off in prod.)
 async function checkMonthlyApiBudget(apiName) {
   if (!admin.apps.length) return true;
   try {
-    const db = admin.firestore();
-    return await isWithinMonthlyLimit(apiName, db);
+    const spent = await getMonthToDateSpend(admin.firestore(), apiName);
+    const allowed = isWithinMonthlyLimit(apiName, spent);
+    if (!allowed) {
+      logger.warn(`[API budget] ${apiName} monthly cap reached ($${spent.toFixed(2)} spent)`);
+    }
+    return allowed;
   } catch (e) {
     console.warn('checkMonthlyApiBudget failed:', e?.message || e);
     return true;

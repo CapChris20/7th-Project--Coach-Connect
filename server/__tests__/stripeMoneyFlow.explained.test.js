@@ -8,8 +8,8 @@
  * ----------------------------------
  * 1) Trainer connects a bank once via Stripe Express (hosted Stripe form).
  * 2) Client pays the trainer in-app with a card.
- * 3) Stripe takes the money, keeps Coach Connect's 10% as application_fee,
- *    and the trainer keeps 90% (Stripe later deposits that to their bank).
+ * 3) Stripe takes the money, keeps Coach Connect's 5% as application_fee,
+ *    and the trainer keeps 95% (Stripe later deposits that to their bank).
  * 4) Trainers do NOT pay clients in this app. Money flows client → trainer.
  *    (Platform fee flows to YOUR Stripe platform account automatically.)
  *
@@ -80,11 +80,11 @@ describe('Coach Connect payments — how money moves', () => {
     app = buildStripeTestApp({ uid: CLIENT_ID, email: 'client@example.com' });
   });
 
-  test('platform fee is exactly 10% (trainer keeps 90%)', () => {
-    expect(PLATFORM_FEE_RATE).toBe(0.1);
+  test('platform fee is exactly 5% (trainer keeps 95%)', () => {
+    expect(PLATFORM_FEE_RATE).toBe(0.05);
   });
 
-  test('STEP: client pays $100 → trainer $90, Coach Connect $10, payment saved', async () => {
+  test('STEP: client pays $100 → trainer $95, Coach Connect $5, payment saved', async () => {
     const create = mockSuccessfulCharge('ch_100');
 
     const res = await postJson(
@@ -96,29 +96,29 @@ describe('Coach Connect payments — how money moves', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.trainer_gets).toBe(90);
-    expect(res.body.platform_fee).toBe(10);
-    expect(res.body.platform_fee_rate).toBe(0.1);
+    expect(res.body.trainer_gets).toBe(95);
+    expect(res.body.platform_fee).toBe(5);
+    expect(res.body.platform_fee_rate).toBe(0.05);
 
-    // Stripe was told: charge $100 on the trainer's Connect account, keep $10 fee
+    // Stripe was told: charge $100 on the trainer's Connect account, keep $5 fee
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         amount: 10000,
-        application_fee_amount: 1000,
+        application_fee_amount: 500,
       }),
       expect.objectContaining({ stripeAccount: STRIPE_ACCOUNT_ID }),
     );
 
     const payment = getPayment('ch_100');
     expect(payment.status).toBe('succeeded');
-    expect(payment.trainer_payout).toBe(90);
-    expect(payment.commission).toBe(10);
+    expect(payment.trainer_payout).toBe(95);
+    expect(payment.commission).toBe(5);
 
     // Client is marked paid; trainer earnings counters move
     expect(getUser(CLIENT_ID).paymentStatus).toBe('active');
     expect(getUser(TRAINER_ID).earningsGrossCents).toBe(10000);
-    expect(getUser(TRAINER_ID).earningsPlatformFeesCents).toBe(1000);
-    expect(getUser(TRAINER_ID).earningsNetCents).toBe(9000);
+    expect(getUser(TRAINER_ID).earningsPlatformFeesCents).toBe(500);
+    expect(getUser(TRAINER_ID).earningsNetCents).toBe(9500);
   });
 
   test('STEP: random stranger cannot pay a trainer they are not linked to', async () => {

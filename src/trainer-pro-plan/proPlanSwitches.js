@@ -15,7 +15,8 @@ const TRAINER_PRO_ANNUAL_PRODUCT_ID = 'com.coachconnect.year';
 const TRAINER_SUBSCRIPTION_TITLE = 'Coach Connect Pro';
 const TRAINER_SUBSCRIPTION_DURATION = '1 month';
 const TRAINER_SUBSCRIPTION_PRICE_LABEL = '$59.99/month';
-const TRAINER_SUBSCRIPTION_TRIAL_LABEL = '3-day free trial';
+// Must match the free-trial intro offer on both products in App Store Connect.
+const TRAINER_SUBSCRIPTION_TRIAL_LABEL = '14-day free trial';
 
 const TRAINER_SUBSCRIPTION_BENEFITS = [
   'Unlimited clients',
@@ -41,11 +42,11 @@ const TRAINER_SUBSCRIPTION_TIERS = [
     productId: TRAINER_PRO_ANNUAL_PRODUCT_ID,
     name: TRAINER_SUBSCRIPTION_TITLE,
     tabLabel: 'Annual',
-    badge: 'Save 20%',
+    badge: 'Save 18%',
     duration: '1 year',
     priceLabel: '$49/month',
     priceAmount: '$49',
-    billingLine: 'Billed $588/year · save $131 vs monthly',
+    billingLine: 'Billed $588/year · save $132 vs monthly',
     ctaPriceLine: '$49/mo billed yearly',
     trialLabel: TRAINER_SUBSCRIPTION_TRIAL_LABEL,
     benefits: TRAINER_SUBSCRIPTION_BENEFITS,

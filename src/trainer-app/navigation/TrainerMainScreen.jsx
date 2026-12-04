@@ -124,6 +124,7 @@ export default function TrainerMainScreen() {
               shell.setShowClientsList(false);
               shell.setShowClientRequests(true);
             }}
+            onOpenInviteClients={shell.openInviteClients}
             onProfilePress={() => shell.openProfile()}
             onSettingsPress={() => shell.openSettings()}
             onHomePress={shell.handleHomePress}

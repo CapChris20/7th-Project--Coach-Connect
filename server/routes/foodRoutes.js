@@ -2,6 +2,7 @@
 const path = require('path');
 const admin = require('firebase-admin');
 const axios = require('axios');
+const { recordSerperQuery } = require('../lib/serperUsageLog');
 const { normalizeOpenFoodFactsProduct } = require('../../src/nutrition/food-details/fixPackageAmounts');
 const { buildRestaurantSearchQuery } = require('../utils/restaurantNutrition');
 const { serperOrganicSearch } = require('../lib/serperWebSearch');
@@ -146,6 +147,7 @@ const searchFoodWithSerper = async (rawQuery) => {
 
   const fetchSerperPayload = async (serperQueryText, relaxed) => {
     const query = fixTypoForSerperQuery(serperQueryText);
+    recordSerperQuery('food-search');
     const res = await axios.post(
       'https://google.serper.dev/search',
       {
@@ -295,6 +297,7 @@ const lookupBarcodeWithSerper = async (barcode) => {
 
   try {
     const q = `${barcode} UPC barcode nutrition facts calories per serving`;
+    recordSerperQuery('food-search');
     const res = await axios.post(
       'https://google.serper.dev/search',
       { q, num: 5 },
@@ -1032,6 +1035,7 @@ app.get('/api/food/search', verifyFirebaseBearerToken, async (req, res) => {
 
       if (!parsed.length) {
         const qSerper = fixTypoForSerperQuery(query);
+        recordSerperQuery('food-search');
         const r = await fetchWithTimeout(
           'https://google.serper.dev/search',
           {

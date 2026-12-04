@@ -63,6 +63,7 @@ const ClientsListScreen = ({
   onSelectClient,
   onClientRemoved,
   onOpenClientRequests,
+  onOpenInviteClients,
   onProfilePress,
   onSettingsPress,
   onHomePress,
@@ -251,6 +252,23 @@ const ClientsListScreen = ({
           <Text style={{ color: emptyColor, fontSize: 14, textAlign: 'center', lineHeight: 20, marginTop: 8 }}>
             When someone connects or you accept a request, they show up here.
           </Text>
+          {typeof onOpenInviteClients === 'function' ? (
+            <TouchableOpacity
+              onPress={onOpenInviteClients}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              style={{ marginTop: 20, borderRadius: 14, overflow: 'hidden', alignSelf: 'stretch' }}
+            >
+              <LinearGradient
+                colors={CLIENT_LIST_DELETE_GRADIENT}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={{ paddingVertical: 14, paddingHorizontal: 22, alignItems: 'center' }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>Invite your clients</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          ) : null}
           {typeof onOpenClientRequests === 'function' ? (
             <TouchableOpacity
               onPress={onOpenClientRequests}
@@ -480,6 +498,26 @@ const ClientsListScreen = ({
           ) : (
             <Text style={{ color: mutedColor, fontSize: 14, fontWeight: '700' }}>Load more clients</Text>
           )}
+        </TouchableOpacity>
+      ) : null}
+      {typeof onOpenInviteClients === 'function' ? (
+        <TouchableOpacity
+          onPress={onOpenInviteClients}
+          accessibilityRole="button"
+          accessibilityLabel="Invite more clients"
+          style={{
+            alignSelf: 'center',
+            marginTop: 16,
+            marginBottom: 8,
+            paddingVertical: 12,
+            paddingHorizontal: 20,
+            borderRadius: 14,
+            backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)',
+            borderWidth: 1,
+            borderColor: isDark ? 'rgba(244, 114, 182, 0.2)' : 'rgba(194, 65, 12, 0.12)',
+          }}
+        >
+          <Text style={{ color: mutedColor, fontSize: 14, fontWeight: '700' }}>Invite more clients</Text>
         </TouchableOpacity>
       ) : null}
     </ScrollView>

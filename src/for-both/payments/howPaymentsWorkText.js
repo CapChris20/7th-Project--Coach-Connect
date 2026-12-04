@@ -1,20 +1,20 @@
-// Copy and math for the "how payments work" screens. Trainers keep 90%. The platform keeps 10%.
+// Copy and math for the "how payments work" screens. Trainers keep 95%. The platform keeps 5%.
 // Flow: turn a dollar amount into the trainer share and the fee → format it → the screens read the lists below.
 // Used by the pay-trainer popup, the how-payments sections, and Settings.
 
 // ===== NAMED CONSTANTS =====
 
 // Manipulate here: these two rates are what the UI promises. They must stay in sync with the server charge split.
-export const TRAINER_PAYOUT_SHARE = 0.9;
-export const PLATFORM_FEE_RATE = 0.1;
+export const TRAINER_PAYOUT_SHARE = 0.95;
+export const PLATFORM_FEE_RATE = 0.05;
 const WHOLE_DOLLAR_DECIMAL_PLACES = 0;
 const CENTS_DECIMAL_PLACES = 2;
 const INVALID_AMOUNT_LABEL = '$0';
 
 export const HOW_PAYMENTS_WORK = [
   'Clients pay you in the app (secure Stripe checkout)',
-  'You keep 90% of each payment ($90 per $100)',
-  'Coach Connect keeps 10% to run the platform ($10 per $100)',
+  'You keep 95% of each payment ($95 per $100)',
+  'Coach Connect keeps 5% to run the platform ($5 per $100)',
   'Money deposits to your bank in 2–5 business days',
   'Every payment shows in your Earnings & payouts dashboard',
 ];
@@ -27,7 +27,7 @@ export const VENMO_VS_COACHCONNECT = {
     'Taxes: You export and reconcile manually',
   ],
   coachConnect: [
-    'You get: $90 per $100 (automatic, tracked)',
+    'You get: $95 per $100 (automatic, tracked)',
     'Payouts: Automatic bank deposits via Stripe',
     'Records: Dashboard history — always there',
     'Taxes: Clear export-friendly history for your accountant',
@@ -65,7 +65,7 @@ export const PAYMENTS_FAQ_ITEMS = [
   {
     question: 'How much do trainers earn per payment?',
     answer:
-      'You receive 90% of each in-app payment. Coach Connect keeps a 10% platform fee. Payouts typically reach your bank in 2–5 business days after Stripe processes them.',
+      'You receive 95% of each in-app payment. Coach Connect keeps a 5% platform fee. Payouts typically reach your bank in 2–5 business days after Stripe processes them.',
   },
   {
     question: 'Is a one-time payment different from my Pro subscription?',
@@ -106,7 +106,7 @@ function isWholeDollarAmount(amountNumber) {
  * @returns {number}
  */
 export function trainerGetsFromAmount(amountDollars) {
-  // 1. Trainer share of the typed dollars (90% today).
+  // 1. Trainer share of the typed dollars (95% today).
   return shareOfAmount(amountDollars, TRAINER_PAYOUT_SHARE);
 }
 
@@ -116,7 +116,7 @@ export function trainerGetsFromAmount(amountDollars) {
  * @returns {number}
  */
 export function platformFeeFromAmount(amountDollars) {
-  // 1. Platform fee of the typed dollars (10% today).
+  // 1. Platform fee of the typed dollars (5% today).
   return shareOfAmount(amountDollars, PLATFORM_FEE_RATE);
 }
 

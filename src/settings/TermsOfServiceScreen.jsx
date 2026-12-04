@@ -18,7 +18,7 @@ const PINK = '#FF6B9D';
 const CYAN = '#06B6D4';
 const PURPLE = '#C084FC';
 const BORDER_PAD = 0.6;
-const LAST_UPDATED = 'May 9, 2026';
+const LAST_UPDATED = 'December 4, 2026';
 const SHELL_NAV_INSET_FALLBACK = 24;
 const SCROLL_BOTTOM_EXTRA = 24;
 const MIN_BOTTOM_INSET = 16;
@@ -116,13 +116,13 @@ function termsSections(contactLine) {
       num: '08',
       title: 'Coach Connect Pro (trainers)',
       body:
-        'Trainers may subscribe to Coach Connect Pro through Apple In-App Purchase (auto-renewing monthly subscription, currently $59.99/month with a 3-day free trial where offered). Payment is charged to your Apple ID. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel in iOS Settings → Apple ID → Subscriptions. Refunds are handled by Apple under its policies.',
+        'Trainers may subscribe to Coach Connect Pro through Apple In-App Purchase (auto-renewing subscription, currently $59.99/month or $588/year, with a 14-day free trial where offered). Payment is charged to your Apple ID. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel in iOS Settings → Apple ID → Subscriptions. Refunds are handled by Apple under its policies.',
     },
     {
       num: '09',
       title: 'Other payments',
       body:
-        'Client payments to a human coach (outside the trainer platform subscription) may use separate flows such as Stripe when enabled. Those transactions are subject to the payment provider’s terms.',
+        'Client payments to a human coach (outside the trainer platform subscription) may use separate flows such as Stripe when enabled. In-app payments are optional. When a trainer takes a payment in the app, Coach Connect keeps a 5% platform fee from that payment; payments collected outside the app carry no Coach Connect fee. Those transactions are also subject to the payment provider’s terms.',
     },
     {
       num: '10',
@@ -144,7 +144,7 @@ function termsSections(contactLine) {
       num: '13',
       title: 'Limitation of liability',
       body:
-        'To the extent allowed by law, we’re not liable for indirect damages from using the app. Have counsel tune this for your country or state.',
+        'To the extent allowed by law, we’re not liable for indirect damages from using the app.',
     },
     {
       num: '14',

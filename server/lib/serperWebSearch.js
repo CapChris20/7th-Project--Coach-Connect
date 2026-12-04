@@ -1,5 +1,6 @@
 /** Serper Google search helpers (AI coach web context + food search). */
 const axios = require('axios');
+const { recordSerperQuery } = require('./serperUsageLog');
 
 async function webSearch(query) {
   const apiKey = process.env.SERPER_API_KEY;
@@ -8,6 +9,7 @@ async function webSearch(query) {
     return [];
   }
   try {
+    recordSerperQuery('web-search');
     const res = await axios.post(
       'https://google.serper.dev/search',
       {
@@ -38,6 +40,7 @@ async function serperOrganicSearch(query, num = 5) {
   const apiKey = process.env.SERPER_API_KEY;
   if (!apiKey) return [];
   try {
+    recordSerperQuery('web-search');
     const res = await axios.post(
       'https://google.serper.dev/search',
       { q: query, num },

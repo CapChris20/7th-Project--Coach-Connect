@@ -61,7 +61,7 @@ export function HowPaymentsWorkSection({
   textColor = DEFAULT_TEXT_COLOR,
   mutedColor = DEFAULT_MUTED_COLOR,
 }) {
-  // 1. Draw the checklist of how payouts work (90% trainer / 10% platform).
+  // 1. Draw the checklist of how payouts work (95% trainer / 5% platform).
   return (
     <View style={styles.section}>
       <Text style={[styles.sectionTitle, { color: textColor }]}>How payments work</Text>

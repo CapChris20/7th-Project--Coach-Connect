@@ -27,16 +27,16 @@ function main() {
 WHO PAYS WHOM
   • Client pays trainer (in-app card charge).
   • Trainer does NOT pay the client.
-  • Coach Connect automatically keeps 10% (application fee).
-  • Trainer keeps 90%. Stripe later deposits that to the trainer's bank.
+  • Coach Connect automatically keeps 5% (application fee).
+  • Trainer keeps 95%. Stripe later deposits that to the trainer's bank.
 
 IS BANK SETUP EASY FOR TRAINERS?
   • Yes — they tap "Connect Bank Account" → Stripe's hosted form (Express).
   • They enter legal name / bank / tax basics once. You do not store bank numbers.
   • When Stripe finishes verifying, stripeStatus becomes "active".
 
-IS IT EASY FOR YOU (THE PLATFORM) TO GET THE 10%?
-  • Yes — automatic. On every charge we set application_fee_amount = 10%.
+IS IT EASY FOR YOU (THE PLATFORM) TO GET THE 5%?
+  • Yes — automatic. On every charge we set application_fee_amount = 5%.
   • That fee lands in YOUR Stripe platform balance. No manual transfer step.
   • Trainer never "sends you" the fee; Stripe splits it at charge time.
 
@@ -74,7 +74,7 @@ C) CLIENT PAYMENT (in the app)
 
 D) WHAT YOU SHOULD SEE IN STRIPE DASHBOARD (test mode)
   • Payments: charge for $X
-  • Application fee: ~10% of X
+  • Application fee: ~5% of X
   • Connected account: the trainer's Express account
 `);
 

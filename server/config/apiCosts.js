@@ -62,17 +62,31 @@ const ACTIVE_APIS = {
 // ─────────────────────────────────────────────────────────
 // 2. SPENDING CAPS - Monthly per-API limits (in USD)
 // ─────────────────────────────────────────────────────────
+// Raise a cap without a code change by setting its env var on Cloud Run
+// (e.g. SERPER_MONTHLY_CAP_USD=60). Add it with --update-env-vars, never
+// --set-env-vars, which wipes every other variable.
+// Only the Serper cap is checked today (food search, in routes/foodRoutes.js);
+// when it is reached, food search keeps working from USDA/FatSecret/Open Food Facts.
+// The others are budgets for tracking; AI Coach use is limited per person per day
+// instead (lib/aiCoachRateLimit.js), so one heavy month can't switch AI off for everyone.
+function capFromEnv(envName, fallback) {
+  const fromEnv = Number(process.env[envName]);
+  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : fallback;
+}
+
 const MONTHLY_CAPS = {
-  anthropic: 150,      // Claude (AI Coach + summaries) - highest priority
-  deepseek: 100,       // DeepSeek (primary LLM for workouts)
-  serper: 20,          // Serper (web search)
-  perplexity: 20,      // Perplexity (optional fallback)
+  anthropic: capFromEnv('ANTHROPIC_MONTHLY_CAP_USD', 150),   // Claude (AI Coach + summaries)
+  deepseek: capFromEnv('DEEPSEEK_MONTHLY_CAP_USD', 100),     // DeepSeek (primary LLM for workouts)
+  serper: capFromEnv('SERPER_MONTHLY_CAP_USD', 20),          // Serper (web search)
+  perplexity: capFromEnv('PERPLEXITY_MONTHLY_CAP_USD', 20),  // Perplexity (optional fallback)
 };
 
 // ─────────────────────────────────────────────────────────
-// 3. DAILY HARD CAP - Stop all APIs if total daily spend exceeds this
+// 3. DAILY HARD CAP - reference only
 // ─────────────────────────────────────────────────────────
-const DAILY_HARD_CAP = 20; // Stop all APIs if $20/day reached
+// Not enforced anywhere: nothing stops all APIs at this amount. Kept for
+// isWithinDailyLimit() and dashboards. Watch spend in analytics/api-usage.
+const DAILY_HARD_CAP = 20;
 
 // ─────────────────────────────────────────────────────────
 // 4. PRICING - Cost per token/query (in USD)

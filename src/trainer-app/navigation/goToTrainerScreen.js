@@ -155,6 +155,7 @@ export function goToTrainerScreen() {
   }, []);
   const openManualPlanBuilder = useCallback(() => rootNavigate(TRAINER_ROUTES.ManualPlanBuilder), []);
   const openPayments = useCallback(() => rootNavigate(TRAINER_ROUTES.Payments), []);
+  const openInviteClients = useCallback(() => rootNavigate(TRAINER_ROUTES.InviteClients), []);
 
   const resetMainLayout = useCallback(() => {
     setShowTrainerMessaging(false);
@@ -268,6 +269,7 @@ export function goToTrainerScreen() {
     openWeeklyReport,
     openManualPlanBuilder,
     openPayments,
+    openInviteClients,
     handleHomePress,
     handlePlusPress,
     onNavigate,

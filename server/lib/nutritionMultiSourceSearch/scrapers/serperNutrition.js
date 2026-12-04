@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { recordSerperQuery } = require('../../serperUsageLog');
 const { normalizeMacros } = require('../scrapeHelpers');
 const { validateScrapedMacros } = require('../validateScrapedMacros');
 const { SCRAPE_TIMEOUT_MS } = require('../constants');
@@ -15,6 +16,7 @@ async function fetchSerperOrganic(query, timeoutMs) {
   const apiKey = process.env.SERPER_API_KEY;
   if (!apiKey) return null;
 
+  recordSerperQuery('nutrition-search');
   const res = await axios.post(
     'https://google.serper.dev/search',
     {

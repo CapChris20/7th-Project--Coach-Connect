@@ -24,6 +24,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { signOut } from 'firebase/auth';
 import * as Haptics from 'expo-haptics';
@@ -2025,13 +2026,12 @@ export default function NewUserSetupScreen({
   };
 
   const copyToClipboard = async (text) => {
+    // expo-clipboard is the clipboard package this app installs.
     try {
-      const { default: Clipboard } = await import('@react-native-clipboard/clipboard');
-      await Clipboard.setString(text);
+      await Clipboard.setStringAsync(text);
       Alert.alert('Copied!', 'Invite code copied to clipboard');
     } catch (error) {
-      // Fallback for Expo
-      Alert.alert('Copied!', `Invite code: ${text}`);
+      Alert.alert('Could not copy', `Your invite code is ${text}`);
     }
   };
 

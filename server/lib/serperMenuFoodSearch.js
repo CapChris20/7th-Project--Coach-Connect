@@ -1,6 +1,7 @@
 'use strict';
 
 const axios = require('axios');
+const { recordSerperQuery } = require('./serperUsageLog');
 const {
   extractMacrosFromText,
   extractExtendedNutrientsFromText,
@@ -88,6 +89,7 @@ async function searchFoodWithSerper(rawQuery) {
 
   const fetchSerperPayload = async (serperQueryText, relaxed) => {
     const query = fixTypoForSerperQuery(serperQueryText);
+    recordSerperQuery('food-search');
     const res = await axios.post(
       'https://google.serper.dev/search',
       {

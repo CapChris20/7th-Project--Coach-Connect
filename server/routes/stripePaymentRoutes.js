@@ -1,9 +1,9 @@
-/** Client → trainer coaching charges (Stripe Connect direct charges + 10% platform fee). */
+/** Client → trainer coaching charges (Stripe Connect direct charges + 5% platform fee). */
 const admin = require('firebase-admin');
 const { getStripe } = require('../lib/stripeClient');
 const { isTrainerOfClient } = require('../lib/pushNotificationAuth');
 
-const PLATFORM_FEE_RATE = 0.1;
+const PLATFORM_FEE_RATE = 0.05;
 const MIN_CHARGE_DOLLARS = 1;
 const MAX_CHARGE_DOLLARS = 10000;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 255;

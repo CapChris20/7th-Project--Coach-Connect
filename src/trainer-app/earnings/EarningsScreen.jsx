@@ -43,7 +43,7 @@ import { auth } from '../../app-start/cloudConnection';
 
 const ACCENT_PINK = '#BE185D';
 const ACCENT_ORANGE = '#C2410C';
-const PLATFORM_FEE_RATE = 0.1;
+const PLATFORM_FEE_RATE = 0.05;
 const CENTS_PER_DOLLAR = 100;
 const MIN_CENTS_AS_STORED_RATE = 100;
 const SHELL_BOTTOM_INSET_EXTRA = 24;
@@ -471,7 +471,7 @@ export default function EarningsScreen() {
           {stripeConnectStatus === 'not_connected' ? (
             <>
               <Text style={[styles.bodyText, { color: mutedColor }]}>
-                Connect your bank account to receive in-app payments from clients. You keep 90% of each
+                Connect your bank account to receive in-app payments from clients. You keep 95% of each
                 payment; payouts typically arrive in 2–5 business days.
               </Text>
               <View style={{ marginVertical: 12 }}>
@@ -574,7 +574,7 @@ export default function EarningsScreen() {
             <Text style={[styles.earningsValue, { color: textColor }]}>{formatUsdFromCents(grossCents)}</Text>
           </View>
           <View style={styles.earningsRow}>
-            <Text style={[styles.earningsLabel, { color: mutedColor }]}>Platform fees (10%)</Text>
+            <Text style={[styles.earningsLabel, { color: mutedColor }]}>Platform fees (5%)</Text>
             <Text style={[styles.earningsValue, { color: textColor }]}>{formatUsdFromCents(feesCents)}</Text>
           </View>
           <View style={[styles.divider, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : colors.border }]} />
@@ -593,7 +593,7 @@ export default function EarningsScreen() {
         <View style={styles.billingHeaderBlock}>
           <Text style={[sectionLabelStyle, { marginBottom: 6 }]}>CLIENT BILLING</Text>
           <Text style={[styles.billingHint, { color: mutedColor }]}>
-            Flip billing on, set their monthly rate. They get charged that amount in-app; you keep 90%.
+            Flip billing on, set their monthly rate. They get charged that amount in-app; you keep 95%.
           </Text>
         </View>
         {clients.length === 0 ? (
@@ -718,7 +718,7 @@ export default function EarningsScreen() {
               <Ionicons name="receipt-outline" size={36} color={mutedColor} />
               <Text style={[styles.emptyTitle, { color: textColor }]}>No payments yet</Text>
               <Text style={[styles.emptySub, { color: mutedColor }]}>
-                When clients pay you in-app, each charge (minus the 10% platform fee) shows up here.
+                When clients pay you in-app, each charge (minus the 5% platform fee) shows up here.
               </Text>
             </View>
           ) : (
@@ -807,7 +807,7 @@ export default function EarningsScreen() {
               <Text style={[styles.netPreviewValue, { color: colors.text }]}>
                 {parsedRatePreview ? `$${parsedRatePreview.net.toFixed(2)}/mo` : '—/mo'}
               </Text>
-              <Text style={[styles.netPreviewHint, { color: colors.textSecondary }]}>After 10% platform fee</Text>
+              <Text style={[styles.netPreviewHint, { color: colors.textSecondary }]}>After 5% platform fee</Text>
             </View>
 
             <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Monthly rate (USD)</Text>

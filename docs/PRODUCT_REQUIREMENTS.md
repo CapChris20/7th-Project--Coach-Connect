@@ -4,7 +4,7 @@
 |-------|--------|
 | **Product** | Coach Connect |
 | **Document version** | 1.0 |
-| **Last updated** | May 19, 2026 |
+| **Last updated** | December 4, 2026 |
 | **Status** | Living document (reflects shipped + in-progress codebase) |
 | **Owner** | Product / Founder (assign name) |
 | **Platforms** | iOS (primary), Android (Expo target), mobile-first |
@@ -63,7 +63,6 @@ A native mobile app (Expo / React Native) with:
 |------|--------|
 | Medical diagnosis / regulated healthcare | Fitness coaching only; disclaimers in-app and on marketing |
 | Apple Health / Google Fit sync | Phase 2 |
-| In-app payments (trainer platform fee + client pays coach) | “Coming soon” in onboarding; trainers set display rates only today |
 | Trainer payroll / payouts | Arranged outside app |
 | Group classes / team training at scale | Future |
 | Custom per-trainer questionnaire builder | Fixed onboarding flows only today |
@@ -254,15 +253,16 @@ Requirements use: **Must** (P0), **Should** (P1), **Could** (P2).
 | ID | Requirement | Priority | Status |
 |----|-------------|----------|--------|
 | MON-01 | Trainers set display price on profile (per month style) | Must | Shipped (display only) |
-| MON-02 | Coach Connect does not process client payments | Must | Shipped |
-| MON-03 | Trainer platform subscription (Apple/Google IAP) | Must | **Not shipped** — “coming soon” in onboarding |
-| MON-04 | Client pays coach in-app | Could | Not shipped |
+| MON-02 | Client pays coach in-app via Stripe Connect (Express accounts, direct charges); optional for trainers | Should | Shipped |
+| MON-03 | Trainer platform subscription, Coach Connect Pro (Apple IAP) | Must | Shipped (iOS) |
+| MON-04 | 5% platform fee on in-app client payments only (`PLATFORM_FEE_RATE`) | Must | Shipped (was 10% until Dec 2026) |
 
-**Pricing policy (document until IAP live):**
+**Pricing policy (current):**
 
-- App download: free  
-- Client pays coach: **trainer-defined**, outside app today  
-- Trainer platform fee: **TBD** (suggested tiers in marketing draft: $0 early access → $29–79/mo Pro)  
+- App download: free for clients  
+- Coach Connect Pro (trainers): **$59.99/month** or **$588/year** ($49/mo, about 18% saved), 14-day free trial, billed through Apple  
+- Client pays coach: trainer-defined rate; in-app payments are **optional**. Coach Connect keeps **5%** of payments made in the app; payments collected outside the app carry no Coach Connect fee  
+- Under consideration (not decided): a cheaper Starter tier for small rosters, a 14-day trial, a monthly cap on the platform fee  
 
 ---
 
@@ -352,7 +352,6 @@ Requirements use: **Must** (P0), **Should** (P1), **Could** (P2).
 
 ### 11.2 Known acceptable gaps at v1.0
 
-- No in-app billing  
 - No HealthKit / Fit  
 - Adherence analytics basic  
 - AI daily caps may frustrate power users — document in FAQ  
@@ -401,8 +400,8 @@ Requirements use: **Must** (P0), **Should** (P1), **Could** (P2).
 
 | # | Question | Owner | Due |
 |---|----------|-------|-----|
-| 1 | Trainer platform price at launch ($0 vs $29/mo vs tiered)? | Founder | Pre-launch |
-| 2 | Does Coach Connect take % of coach client fees when IAP ships? | Founder | Pre-monetization |
+| 1 | ~~Trainer platform price at launch?~~ Decided: $59.99/mo or $588/yr. Open: add a small-roster tier? | Founder | Pre-launch |
+| 2 | ~~Does Coach Connect take % of client payments?~~ Decided: 5% on in-app payments only, Dec 2026 | Founder | Done |
 | 3 | Android launch same day as iOS or phased? | Founder | Pre-build |
 | 4 | Are AI Coach chats ever shareable to trainer (opt-in)? | Product | Phase 2 |
 | 5 | Minimum iOS version and device support matrix? | Eng | Pre-submission |
@@ -443,6 +442,7 @@ Requirements use: **Must** (P0), **Should** (P1), **Could** (P2).
 | Version | Date | Author | Changes |
 |---------|------|--------|---------|
 | 1.0 | 2026-05-19 | — | Initial PRD from codebase audit |
+| 1.1 | 2026-12-04 | — | Monetization updated to shipped state: Pro pricing, optional in-app Stripe payments, 5% platform fee |
 
 ---
 

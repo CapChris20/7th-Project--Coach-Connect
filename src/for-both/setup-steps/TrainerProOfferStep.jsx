@@ -271,7 +271,7 @@ function footerCtaLabelAndPress({ live, subscribed, connected, selectedTier, sta
   if (subscribed) {
     return { ctaLabel: 'Complete setup', onPress: onComplete };
   }
-  const ctaLabel = connected ? 'Start 3-day free trial' : 'Connect to App Store…';
+  const ctaLabel = connected ? `Start ${TRAINER_SUBSCRIPTION_TRIAL_LABEL}` : 'Connect to App Store…';
   return {
     ctaLabel,
     onPress: () => startFreeTrial(selectedTier?.productId),
@@ -336,7 +336,7 @@ export function TrainerProOfferStep({
       <ColorText style={styles.headlineGradient}>one subscription.</ColorText>
 
       <Text style={[styles.subtitle, { color: uiTokens.textSecondary }]}>
-        Run your entire coaching business from one app. Try every Pro tool free for 3 days.
+        Run your entire coaching business from one app. Try every Pro tool free for 14 days.
       </Text>
 
       <FeatureList uiTokens={uiTokens} isDark={isDark} />

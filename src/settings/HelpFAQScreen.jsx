@@ -34,7 +34,7 @@ const FAQ_SECTIONS = [
   {
     question: 'How much do trainers earn and when?',
     answer:
-      'For in-app client payments, you receive 90% of each charge. Coach Connect keeps a 10% platform fee. Stripe sends payouts to your linked bank account, typically within 2–5 business days. See Earnings & payouts in Settings or the Payments tab for history.',
+      'In-app payments are optional. For client payments made in the app, you receive 95% of each charge and Coach Connect keeps a 5% platform fee. Payments you collect outside the app carry no Coach Connect fee. Stripe sends payouts to your linked bank account, typically within 2–5 business days. See Earnings & payouts in Settings or the Payments tab for history.',
   },
   {
     question: 'Why not just use Venmo?',

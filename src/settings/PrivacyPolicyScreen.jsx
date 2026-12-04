@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 // ===== NAMED CONSTANTS =====
 
-const LAST_UPDATED = 'September 23, 2026';
+const LAST_UPDATED = 'December 4, 2026';
 const CYAN = '#06B6D4';
 const PURPLE = '#C084FC';
 const BORDER_PAD = 0.6;
@@ -27,7 +27,7 @@ const POLICY_SECTIONS = [
   {
     title: '1. Who we are',
     paragraphs: [
-      'Coach Connect is operated from the United States. The app may be available in other countries through the app stores; using it does not mean laws in your country do not apply to you, but it also does not mean we are making legal claims about every jurisdiction on earth. If something here conflicts with what a qualified lawyer tells you, follow your lawyer.',
+      'Coach Connect is operated from the United States. The app may be available in other countries through the app stores. This policy covers the Coach Connect app and our website.',
     ],
   },
   {
@@ -37,86 +37,94 @@ const POLICY_SECTIONS = [
     ],
   },
   {
-    title: '3. How and why we use information',
+    title: '3. Signing up on our website',
+    paragraphs: [
+      'Joining the waitlist on our website creates a real Coach Connect account, the same one you use in the app. We collect your name, email address, and a password; the password is handled by Firebase Authentication, and we never see it. You then answer the same setup questions the app asks. For clients these can include age, gender, height, weight, fitness level, goals, equipment, training schedule and preferences, injuries, exercises you dislike, sleep quality, stress, energy, hydration habits, supplements you take, and location. For trainers they can include your bio, specialties, certifications, years of experience, training philosophy, availability, and location. Some questions are optional.',
+      'Your answers are saved to your Coach Connect profile and set up your account in the app. They are handled under this policy exactly like information you enter in the app, including the health and fitness information in section 5. If you enter a trainer\'s code, your account is linked to that trainer, who can then see what the app shares with a coach (section 6). The website signs you out once setup is finished.',
+      'The website does not use advertising or analytics trackers. Like any website, our host (Vercel) and our font provider (Google Fonts) receive standard technical data such as your IP address and browser type when the page loads.',
+    ],
+  },
+  {
+    title: '4. How and why we use information',
     paragraphs: [
       'We use personal information to provide the service you asked for (accounts, dashboards, messaging, file sharing, reminders, and optional AI coaching when you turn it on), to secure accounts, to fix bugs, to respond to support requests, and to comply with law where required. Depending on where you live, the legal basis for some processing may include performing a contract with you, legitimate interests in running and improving a secure service, or consent where we ask for it (for example optional features or notifications).',
     ],
   },
   {
-    title: '4. Health and fitness-related information',
+    title: '5. Health and fitness-related information',
     paragraphs: [
       'Coach Connect is built for coaching and fitness workflows. Information you add can be sensitive (for example weight, injuries, goals, or meal details). Do not use the app as a substitute for medical advice, diagnosis, or treatment. We do not use this policy to label the app as a regulated medical device; if your situation requires professional healthcare or compliance with specific health laws, speak with qualified professionals.',
     ],
   },
   {
-    title: '5. Coaches and clients',
+    title: '6. Coaches and clients',
     paragraphs: [
       'If you connect with a trainer or client inside the product, information the app is designed to share with that person (such as progress, messages, shared files, and similar) may be visible to them as part of using Coach Connect. You should only share what you are comfortable having that other person see.',
     ],
   },
   {
-    title: '6. Service providers (subprocessors)',
+    title: '7. Service providers (subprocessors)',
     paragraphs: [
-      'We rely on third-party infrastructure and tools to run Coach Connect. That includes Google Firebase (Authentication, Firestore, Storage, Cloud Functions, and related services) for accounts and stored data; Apple for Sign in with Apple and In-App Purchases; Stripe for client-to-trainer coaching payments when that feature is enabled; and push notification delivery. Optional AI Coach and related features may send prompts or images you choose to submit to large-language and vision providers (including Anthropic, DeepSeek, and Replicate) and may use web/nutrition search helpers (including Serper and FatSecret) to look up public food facts. Providers handle data only as needed to deliver their services to us. Their own terms and privacy notices also apply where relevant.',
+      'We rely on third-party infrastructure and tools to run Coach Connect. That includes Google Firebase (Authentication, Firestore, Storage, Cloud Functions, and related services) for accounts and stored data; Apple for Sign in with Apple and In-App Purchases; Stripe for client-to-trainer coaching payments when that feature is enabled; and push notification delivery. Optional AI Coach and related features may send prompts or images you choose to submit to large-language and vision providers (including Anthropic, DeepSeek, Perplexity, and Replicate) and may use web/nutrition search helpers (including Serper, FatSecret, USDA FoodData Central, and Open Food Facts) to look up public food facts. Our website is hosted by Vercel. Providers handle data only as needed to deliver their services to us. Their own terms and privacy notices also apply where relevant.',
     ],
   },
   {
-    title: '7. If you use the app outside the United States',
+    title: '8. If you use the app outside the United States',
     paragraphs: [
       'Your information may be stored or processed in the United States or in other regions where our providers operate. That can mean your data is transferred across borders. Laws such as the GDPR in the European Economic Area or the UK GDPR may give you additional rights depending on your situation. We describe how to reach us below; we are not claiming a specific legal status in every country in this screen.',
     ],
   },
   {
-    title: '8. Subscriptions and payments (Coach Connect Pro)',
+    title: '9. Subscriptions and payments (Coach Connect Pro)',
     paragraphs: [
       'If you subscribe to Coach Connect Pro as a trainer, Apple processes payment through your Apple ID. We receive subscription status from Apple (such as product identifier, transaction identifiers, trial or active status, and renewal dates) to unlock trainer features and show your subscription status in the app. We do not receive your full payment card number from Apple. You can manage or cancel in iOS Settings → Apple ID → Subscriptions. Deleting your Coach Connect account does not cancel an Apple subscription — you must cancel in Apple Subscriptions or you may continue to be billed. Client-to-trainer coaching payments may be processed by Stripe when that feature is enabled.',
     ],
   },
   {
-    title: '9. Safety, reporting, and blocking',
+    title: '10. Safety, reporting, and blocking',
     paragraphs: [
       'Coach Connect includes messaging and marketplace profiles. You can report a person or message from chat (header menu or long-press a received message) or report/block a trainer from their marketplace profile. Blocked users are hidden from your inbox; manage the list in Settings → Blocked users. Reports are stored so we can review them and may notify our support inbox. Use Contact Support for anything urgent.',
     ],
   },
   {
-    title: '10. Your privacy rights and requests',
+    title: '11. Your privacy rights and requests',
     paragraphs: [
-      'Depending on where you live, you may have rights to access, correct, delete, or export personal information, to object to or restrict certain processing, or to withdraw consent where processing was based on consent. You can delete your account from in-app Settings; that is intended to remove your personal data from the live product subject to limited exceptions (for example short-term backups, fraud prevention, or where the law requires retention). Account deletion does not cancel Coach Connect Pro billed through Apple (see section 8). For other requests (such as a copy of your data or corrections), use Contact Support in Settings. We may need to verify your identity before fulfilling a request.',
+      'Depending on where you live, you may have rights to access, correct, delete, or export personal information, to object to or restrict certain processing, or to withdraw consent where processing was based on consent. You can delete your account from in-app Settings; that is intended to remove your personal data from the live product subject to limited exceptions (for example short-term backups, fraud prevention, or where the law requires retention). Account deletion does not cancel Coach Connect Pro billed through Apple (see section 9). For other requests (such as a copy of your data or corrections), use Contact Support in Settings. We may need to verify your identity before fulfilling a request.',
     ],
     appendContactLine: true,
   },
   {
-    title: '11. Security',
+    title: '12. Security',
     paragraphs: [
       'We use reasonable technical and organizational measures to protect personal information. No online service can guarantee perfect security. Help protect your account by using a strong password and keeping your device updated.',
     ],
   },
   {
-    title: '12. Retention',
+    title: '13. Retention',
     paragraphs: [
       'We keep information for as long as your account is active and as needed to operate Coach Connect, resolve disputes, enforce agreements, and meet legal obligations. After account deletion, some information may persist for a limited period in backups or logs before it ages out.',
     ],
   },
   {
-    title: '13. Your in-app choices',
+    title: '14. Your in-app choices',
     paragraphs: [
       'You can adjust notification preferences in the app and your device settings, turn optional AI features off in Settings, block or report other users, and use Delete account if you want to leave. The Privacy and data rights item in Settings summarizes how to exercise common requests alongside this policy.',
     ],
   },
   {
-    title: '14. Children',
+    title: '15. Children',
     paragraphs: [
       'Coach Connect is not directed at children under 13, and we do not knowingly collect personal information from children under 13. If you believe we have collected information from a child under 13, contact us and we will take appropriate steps.',
     ],
   },
   {
-    title: '15. Changes to this policy',
+    title: '16. Changes to this policy',
     paragraphs: [
       'We may update this policy from time to time. When we do, we will change the “Last updated” date at the top. If changes are material, we may also provide a notice in the app or by email where appropriate.',
     ],
   },
   {
-    title: '16. Contact',
+    title: '17. Contact',
     paragraphs: [
       'Questions about this policy or your data: email us at the address below or use Contact Support in Settings.',
     ],

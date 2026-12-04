@@ -80,7 +80,7 @@ describe('POST /api/charges', () => {
   });
 
   describe('successful charges (Stripe mocked, Firestore written)', () => {
-    test('$50 → 200, trainer gets $45, platform fee $5, payment doc saved', async () => {
+    test('$50 → 200, trainer gets $47.50, platform fee $2.50, payment doc saved', async () => {
       const stripe = makeStripePaymentMock({ chargeId: 'ch_fifty' });
 
       const res = await postCharge(app, {
@@ -93,18 +93,18 @@ describe('POST /api/charges', () => {
       expect(res.body).toEqual({
         success: true,
         charge_id: 'ch_fifty',
-        trainer_gets: 45,
-        platform_fee: 5,
-        platform_fee_rate: 0.1,
+        trainer_gets: 47.5,
+        platform_fee: 2.5,
+        platform_fee_rate: 0.05,
       });
 
       expect(getPayment('ch_fifty')).toEqual({
         trainer_id: TRAINER_ID,
         client_id: CLIENT_ID,
         amount: 50,
-        commission: 5,
-        trainer_payout: 45,
-        platform_fee_rate: 0.1,
+        commission: 2.5,
+        trainer_payout: 47.5,
+        platform_fee_rate: 0.05,
         status: 'succeeded',
         stripe_charge_id: 'ch_fifty',
         stripe_account_id: STRIPE_ACCOUNT_ID,
@@ -113,8 +113,8 @@ describe('POST /api/charges', () => {
 
       expect(getUser(CLIENT_ID).paymentStatus).toBe('active');
       expect(getUser(TRAINER_ID).earningsGrossCents).toBe(5000);
-      expect(getUser(TRAINER_ID).earningsPlatformFeesCents).toBe(500);
-      expect(getUser(TRAINER_ID).earningsNetCents).toBe(4500);
+      expect(getUser(TRAINER_ID).earningsPlatformFeesCents).toBe(250);
+      expect(getUser(TRAINER_ID).earningsNetCents).toBe(4750);
 
       expect(stripe.chargesCreate).toHaveBeenCalledTimes(1);
       expect(stripe.chargesCreate).toHaveBeenCalledWith(
@@ -122,12 +122,12 @@ describe('POST /api/charges', () => {
           amount: 5000,
           currency: 'usd',
           source: 'tok_visa',
-          application_fee_amount: 500,
+          application_fee_amount: 250,
           description: expect.stringContaining('Coaching payment'),
           metadata: {
             coachconnect_client_id: CLIENT_ID,
             coachconnect_trainer_id: TRAINER_ID,
-            platform_fee_rate: '0.1',
+            platform_fee_rate: '0.05',
           },
         },
         expect.objectContaining({ stripeAccount: STRIPE_ACCOUNT_ID }),
@@ -154,7 +154,7 @@ describe('POST /api/charges', () => {
       );
     });
 
-    test('$100 → trainer gets $90, commission scales to $10', async () => {
+    test('$100 → trainer gets $95, commission scales to $5', async () => {
       makeStripePaymentMock({ chargeId: 'ch_hundred' });
 
       const res = await postCharge(app, {
@@ -164,12 +164,12 @@ describe('POST /api/charges', () => {
       });
 
       expect(res.status).toBe(200);
-      expect(res.body.trainer_gets).toBe(90);
-      expect(getPayment('ch_hundred').commission).toBe(10);
-      expect(getPayment('ch_hundred').trainer_payout).toBe(90);
+      expect(res.body.trainer_gets).toBe(95);
+      expect(getPayment('ch_hundred').commission).toBe(5);
+      expect(getPayment('ch_hundred').trainer_payout).toBe(95);
     });
 
-    test('$1 minimum → commission $0.10, trainer $0.90', async () => {
+    test('$1 minimum → commission $0.05, trainer $0.95', async () => {
       makeStripePaymentMock({ chargeId: 'ch_one' });
 
       const res = await postCharge(app, {
@@ -180,8 +180,8 @@ describe('POST /api/charges', () => {
 
       expect(res.status).toBe(200);
       const payment = getPayment('ch_one');
-      expect(payment.commission).toBeCloseTo(0.1, 5);
-      expect(payment.trainer_payout).toBeCloseTo(0.9, 5);
+      expect(payment.commission).toBeCloseTo(0.05, 5);
+      expect(payment.trainer_payout).toBeCloseTo(0.95, 5);
     });
   });
 
