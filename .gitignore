@@ -55,3 +55,6 @@ load-tests/results/
 load-tests/node_modules/
 
 server/tmp/
+
+# App Review demo login (written by scripts/createAppReviewDemoAccount.js) — never commit
+.app-review-demo.local.json
