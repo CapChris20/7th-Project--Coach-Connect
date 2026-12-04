@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
+    "@apple/app-store-server-library": "^1.6.0",
     "axios": "^1.6.2",
     "cheerio": "^1.2.0",
     "cors": "^2.8.5",
