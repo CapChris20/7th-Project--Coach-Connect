@@ -24,6 +24,10 @@ import {
   TRAINER_PRO_MONTHLY_PRODUCT_ID,
 } from '../../trainer-pro-plan/proPlanSwitches';
 import ProLegalFooter from '../../trainer-pro-plan/ProLegalFooter';
+import {
+  ProPlansPaywallContent,
+  PAYWALL_VARIANT_ONBOARDING,
+} from '../../trainer-pro-plan/ProPlansPaywall';
 import { lightColors, nb, borderRadius } from '../../look-and-feel/colorPalette';
 import NbButton from '../../look-and-feel/NbButton';
 import NbCard from '../../look-and-feel/NbCard';
@@ -549,6 +553,28 @@ function DesignLawProOfferCard({
   );
 }
 
+/**
+ * Shown on the onboarding Pro step when this trainer already has Pro (trial or paid).
+ * @param {{ isDark: boolean, accessKind: string, onContinue?: Function }} props
+ */
+function ProAlreadyActiveCard({ isDark, accessKind, onContinue }) {
+  const uiTokens = getOnboardingUiTokens(isDark);
+  const successMessage = pickSuccessMessage(accessKind);
+  return (
+    <View style={{ gap: 14, paddingBottom: 8 }}>
+      <HardShadow>
+        <NbCard style={{ gap: 6 }}>
+          <Ionicons name="checkmark-circle" size={28} color={uiTokens.textPrimary} />
+          <Text style={{ fontSize: 18, fontWeight: '800', color: uiTokens.textPrimary }}>{successMessage}</Text>
+        </NbCard>
+      </HardShadow>
+      {typeof onContinue === 'function' ? (
+        <NbButton variant="fill" onPress={onContinue}>Continue</NbButton>
+      ) : null}
+    </View>
+  );
+}
+
 async function runDesignLawTrialOrSkip({ liveBilling, onSkip, startFreeTrial, productId }) {
   // Preview builds skip StoreKit and just advance the wizard.
   if (!liveBilling) {
@@ -766,24 +792,14 @@ export function TrainerProOfferStep({
   const alreadySubscribed = liveBilling && hasFullAccess;
   const selectedProductId = selectedTier ? selectedTier.productId : undefined;
 
-  // 3. Design Law compact card — same trial path, different chrome.
+  // 3. Design Law onboarding: the shared Pro paywall (both plans, live App Store prices,
+  //    trial only when eligible). Already subscribed → a short "you're set" card instead.
   if (designLaw) {
-    const handleDesignLawTrial = () =>
-      runDesignLawTrialOrSkip({
-        liveBilling,
-        onSkip,
-        startFreeTrial,
-        productId: selectedProductId,
-      });
-
+    if (alreadySubscribed) {
+      return <ProAlreadyActiveCard isDark={isDark} accessKind={accessState.access} onContinue={onSkip} />;
+    }
     return (
-      <DesignLawProOfferCard
-        isDark={isDark}
-        selectedTier={selectedTier}
-        onSkip={onSkip}
-        trialLoading={actionLoading}
-        onStartTrial={handleDesignLawTrial}
-      />
+      <ProPlansPaywallContent isDark={isDark} variant={PAYWALL_VARIANT_ONBOARDING} onSkip={onSkip} />
     );
   }
 

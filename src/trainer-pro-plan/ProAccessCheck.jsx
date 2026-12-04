@@ -1,11 +1,13 @@
-// Gate around the trainer app: open, wait for Firestore, or lock on expired Pro.
-// Flow: billing off / not iOS → skip → spinner while subscription loads → expired Pro only → app.
-// Used by TrainerMainScreen. Everyone else (trial, never subscribed, active) still enters.
+// Gate around the trainer app: trainers need Pro (free trial or paid) to use it.
+// Flow: billing off / not iOS → skip → spinner while subscription loads → trial or paid → app;
+//       never subscribed or expired → the plans paywall (Settings stays reachable on top).
+// Used by TrainerMainScreen. Clients are never gated.
 
 import React from 'react';
 import { ActivityIndicator, Platform, View, StyleSheet, useColorScheme } from 'react-native';
 import { useSubscription } from './ProPlanSetup';
-import ProExpiredScreen from './ProExpiredScreen';
+import ProPlansPaywallScreen, { PAYWALL_VARIANT_EXPIRED, PAYWALL_VARIANT_LOCKED } from './ProPlansPaywall';
+import { useTheme } from '../look-and-feel/lightDarkMode';
 import { TRAINER_PLATFORM_SUBSCRIPTION_ENABLED } from './proPlanSwitches';
 import { lightColors, darkColors } from '../look-and-feel/colorPalette';
 
@@ -57,7 +59,7 @@ function ProGateLoadingSpinner() {
 // ===== MAIN FUNCTION =====
 
 /**
- * Wraps the trainer experience. Only trainers who had Pro and lost it see the lock screen.
+ * Wraps the trainer experience. Trainers without an active trial or subscription see the paywall.
  * @param {object} props
  * @param {React.ReactNode} props.children
  * @param {Function} props.onOpenSettings
@@ -68,6 +70,8 @@ function ProGateLoadingSpinner() {
 export default function ProAccessCheck({ children, onOpenSettings, onOpenTerms, onOpenPrivacy }) {
   // vocab: useSubscription = ProPlanSetup context (Firestore accessState + loading flag)
   const { firestoreLoading, accessState } = useSubscription();
+  // vocab: useTheme = the app's own light/dark setting (appended after useSubscription; order kept)
+  const { isDark: isDarkMode } = useTheme();
 
   // 1. Pro IAP is iOS-only; kill switch or Android/web skips this wrapper entirely.
   const billingGateIsOff = proBillingGateIsDisabled();
@@ -80,20 +84,16 @@ export default function ProAccessCheck({ children, onOpenSettings, onOpenTerms, 
     return <ProGateLoadingSpinner />;
   }
 
-  // 3. Lock only when access === "expired". Trial / missing doc / active Pro still enter.
-  const trainerProHasExpired = accessStateSaysProExpired(accessState);
-  if (trainerProHasExpired) {
-    return (
-      <ProExpiredScreen
-        onOpenSettings={onOpenSettings}
-        onOpenTerms={onOpenTerms}
-        onOpenPrivacy={onOpenPrivacy}
-      />
-    );
+  // 3. Trial or paid Pro → the trainer app.
+  const trainerHasPro = Boolean(accessState && accessState.hasFullAccess);
+  if (trainerHasPro) {
+    return children;
   }
 
-  // 4. Active, trial, or never subscribed — render the trainer app.
-  return children;
+  // 4. Never subscribed or expired → the plans paywall. Account settings stays reachable
+  //    (sign out, delete account) because Settings is its own screen above this one.
+  const paywallVariant = accessStateSaysProExpired(accessState) ? PAYWALL_VARIANT_EXPIRED : PAYWALL_VARIANT_LOCKED;
+  return <ProPlansPaywallScreen isDark={isDarkMode} variant={paywallVariant} onOpenSettings={onOpenSettings} />;
 }
 
 const styles = StyleSheet.create({

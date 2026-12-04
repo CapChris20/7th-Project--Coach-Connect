@@ -32,7 +32,7 @@ const TRAINER_SUBSCRIPTION_BENEFITS = [
 const APPLE_MANAGE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
 const TRAINER_SUBSCRIPTION_LEGAL =
-  'Payment is charged to your Apple ID. Subscription auto-renews each month unless canceled at least 24 hours before the period ends. Manage or cancel in Settings → Apple ID → Subscriptions.';
+  'Payment is charged to your Apple ID. The subscription renews automatically at the end of each billing period unless canceled at least 24 hours before the period ends. Manage or cancel in Settings → Apple ID → Subscriptions.';
 
 const TRAINER_SUBSCRIPTION_PRODUCT_IDS = [
   TRAINER_PRO_MONTHLY_PRODUCT_ID,
@@ -50,7 +50,7 @@ function benefitListForEveryTier() {
 }
 
 /**
- * Annual tier row — recommended, billed yearly, “Save 20%” badge.
+ * Annual tier row — recommended, billed yearly. Fallback text only; the paywall shows live App Store prices.
  * Object keys (id, productId, tabLabel, …) are frozen for ProUpgradeScreen.
  * @returns {object}
  */
@@ -60,12 +60,12 @@ function buildAnnualTierRow() {
     productId: TRAINER_PRO_ANNUAL_PRODUCT_ID,
     name: TRAINER_SUBSCRIPTION_TITLE,
     tabLabel: 'Annual',
-    badge: 'Save 20%',
+    badge: 'Best value',
     duration: '1 year',
-    priceLabel: '$49/month',
-    priceAmount: '$49',
-    billingLine: 'Billed $588/year · save $131 vs monthly',
-    ctaPriceLine: '$49/mo billed yearly',
+    priceLabel: '$589/year',
+    priceAmount: '$589',
+    billingLine: 'Billed $589 every year',
+    ctaPriceLine: '$589/year',
     trialLabel: TRAINER_SUBSCRIPTION_TRIAL_LABEL,
     benefits: benefitListForEveryTier(),
     recommended: true,

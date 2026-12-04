@@ -280,6 +280,18 @@ export function IapProPlanSetup({ userId, children }) {
     ],
   );
 
+  // 5. Once per sign-in, quietly re-send this Apple ID's active subscription to the server, so
+  //    renewals, trial conversions and a new phone all show up without tapping Restore.
+  //    (Appended after the frozen hooks above, so their order is unchanged.)
+  const refreshedForUserRef = useRef(null);
+  useEffect(() => {
+    const readyToRefresh = storeKitIsConnected && Platform.OS === IOS_PLATFORM && Boolean(userId);
+    const alreadyRefreshedThisUser = refreshedForUserRef.current === userId;
+    if (!readyToRefresh || alreadyRefreshedThisUser) return;
+    refreshedForUserRef.current = userId;
+    refreshSubscriptionFromDeviceQuietly();
+  }, [storeKitIsConnected, userId]);
+
   return (
     <IapProPlanProviderShell
       notice={notice}
@@ -705,6 +717,21 @@ function isSkuMissingFromStore(storeProducts, storeKitSubscriptions, storeKitSku
     }
   }
   return true;
+}
+
+/**
+ * Launch refresh: no sheets, no errors on screen. If this Apple ID has an active Pro
+ * subscription, the server re-verifies it and updates users/{uid}.subscription.
+ */
+async function refreshSubscriptionFromDeviceQuietly() {
+  try {
+    const availablePurchases = await getAvailablePurchasesDirect({ onlyIncludeActiveItemsIOS: true });
+    const matchingProPurchases = filterProSubscriptionPurchases(availablePurchases);
+    if (!matchingProPurchases.length) return;
+    await restoreAppleSubscriptionOnServer(matchingProPurchases);
+  } catch (refreshError) {
+    warnRestoreHookDevError(refreshError);
+  }
 }
 
 async function tryRestorePurchasesIapQuietly() {
