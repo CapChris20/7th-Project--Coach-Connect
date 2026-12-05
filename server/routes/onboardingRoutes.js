@@ -2,6 +2,7 @@
 const admin = require('firebase-admin');
 const { writeTrainerClientLinks } = require('../lib/onboardingCompleteLinks');
 const { sanitizeOnboardingData } = require('../lib/onboardingSanitize');
+const { trainerCodeMatches, uniqueTrainerInviteCode, linkClientByInviteCode } = require('../lib/trainerInviteCodes');
 
 function registerOnboardingRoutes(app, deps) {
   const { verifyFirebaseBearerToken } = deps;
@@ -70,6 +71,22 @@ app.post('/api/onboarding/validate-trainer-code', verifyFirebaseBearerToken, asy
   }
 });
 
+// A client who already signed up enters their trainer's code (client home → "Have a code?").
+app.post('/api/clients/link-trainer-code', verifyFirebaseBearerToken, async (req, res) => {
+  const uid = req.firebaseAuth?.uid;
+  if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    const result = await linkClientByInviteCode(admin.firestore(), uid, req.body?.code, {
+      serverTimestamp: () => admin.firestore.FieldValue.serverTimestamp(),
+      writeLinks: writeTrainerClientLinks,
+    });
+    return res.status(result.status).json(result.body);
+  } catch (e) {
+    console.error('POST /api/clients/link-trainer-code failed:', e?.message || e);
+    return res.status(500).json({ error: 'Could not connect right now. Try again in a minute.' });
+  }
+});
+
 app.post('/api/onboarding/complete', verifyFirebaseBearerToken, async (req, res) => {
   try {
     const uid = req.firebaseAuth?.uid;
@@ -91,6 +108,23 @@ app.post('/api/onboarding/complete', verifyFirebaseBearerToken, async (req, res)
     const db = admin.firestore();
     const usersRef = db.collection('users');
     const trainersRef = db.collection('trainers');
+
+    // A client links to a trainer only with that trainer's code (trainer ids are public).
+    // Without a match, trainerId is neither linked nor saved on the profile.
+    let linkTrainerId = null;
+    if (resolvedRole === 'client' && safeOnboardingData?.trainerId) {
+      const typedCode = onboardingData.trainerInviteCode;
+      if (await trainerCodeMatches(db, safeOnboardingData.trainerId, typedCode)) {
+        linkTrainerId = String(safeOnboardingData.trainerId);
+      } else {
+        delete safeOnboardingData.trainerId;
+      }
+    }
+
+    // Two trainers must never share a code, or one could receive the other's new clients.
+    if (resolvedRole === 'trainer') {
+      safeOnboardingData.inviteCode = await uniqueTrainerInviteCode(db, uid, safeOnboardingData?.inviteCode);
+    }
 
     // Check existing user doc to decide whether startingWeight should be set.
     const existingSnap = await usersRef.doc(uid).get();
@@ -193,7 +227,8 @@ app.post('/api/onboarding/complete', verifyFirebaseBearerToken, async (req, res)
         availableDays: [true, true, true, true, true, false, false],
         offerFreeConsultation: safeOnboardingData?.offerFreeConsultation || false,
         flexiblePricingAvailable: safeOnboardingData?.flexiblePricingAvailable || false,
-        inviteCode: safeOnboardingData?.inviteCode || null,
+        // Not on the public listing: clients get the code from their trainer.
+        inviteCode: null,
         onboardingCompleted: true,
         isVerified: safeOnboardingData?.isVerified === true,
         faceVerificationStatus: safeOnboardingData?.faceVerificationStatus || 'unsubmitted',
@@ -206,21 +241,20 @@ app.post('/api/onboarding/complete', verifyFirebaseBearerToken, async (req, res)
       await trainersRef.doc(uid).set(trainerDocData, { merge: true });
     }
 
-    // Link client to trainer via trainerId (we do it directly with Admin SDK).
-    if (resolvedRole === 'client' && safeOnboardingData?.trainerId) {
-      const trainerId = String(safeOnboardingData.trainerId);
-      const trainerDoc = await usersRef.doc(trainerId).get();
-      if (!trainerDoc.exists || trainerDoc.data()?.role !== 'trainer') {
-        return res.json({ success: true, linked: false, reason: 'Invalid trainerId' });
-      }
-
-      await writeTrainerClientLinks(db, trainerId, uid, {
+    // Link client to trainer (verified above) directly with the Admin SDK.
+    if (linkTrainerId) {
+      await writeTrainerClientLinks(db, linkTrainerId, uid, {
         serverTimestamp: () => admin.firestore.FieldValue.serverTimestamp(),
         merge: true,
       });
     }
 
-    return res.json({ success: true, role: resolvedRole });
+    return res.json({
+      success: true,
+      role: resolvedRole,
+      ...(resolvedRole === 'client' ? { linked: Boolean(linkTrainerId) } : {}),
+      ...(resolvedRole === 'trainer' ? { inviteCode: safeOnboardingData.inviteCode } : {}),
+    });
   } catch (e) {
     console.error('POST /api/onboarding/complete failed:', e?.message || e);
     return res.status(500).json({ error: 'Failed to complete onboarding.' });

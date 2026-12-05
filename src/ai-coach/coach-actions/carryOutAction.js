@@ -28,6 +28,11 @@ const DEFAULT_CARBS_G = 200;
 const DEFAULT_FAT_G = 65;
 const KCAL_PER_PROTEIN_OR_CARB = 4;
 const KCAL_PER_FAT = 9;
+// Same floor as the server's AI tool (server/lib/coachTools/executeTool.js): the AI Coach never
+// sets a daily target below this. Trainers and users can still set lower targets by hand.
+const MIN_AI_CALORIE_TARGET = 1200;
+const BELOW_SAFE_CALORIES_MESSAGE =
+  "AI Coach won't set a daily target below 1,200 calories. Going that low is only safe with a doctor or dietitian supervising.";
 const ENERGY_RATING_MIN = 1;
 const ENERGY_RATING_MAX = 10;
 const WORKOUT_RATING_MIN = 1;
@@ -635,6 +640,9 @@ async function executeAdjustMacrosClient(userId, params) {
   }
   if (!Number.isFinite(protein) || !Number.isFinite(carbs) || !Number.isFinite(fat)) {
     throw new Error(`Invalid macro targets: P=${protein}, C=${carbs}, F=${fat}`);
+  }
+  if (calories < MIN_AI_CALORIE_TARGET) {
+    throw new Error(BELOW_SAFE_CALORIES_MESSAGE);
   }
 
   await writeMacroTargets(userId, protein, carbs, fat, calories);

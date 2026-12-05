@@ -10,8 +10,6 @@ import {
   query,
   where,
   getDocs,
-  getDoc,
-  doc,
   documentId,
   orderBy,
   limit,
@@ -40,7 +38,6 @@ import {
 
 const MARKETPLACE_PAGE_SIZE = 30;
 const FIRESTORE_TRAINER_PAGE_SIZE = 20;
-const FIRESTORE_IN_CHUNK = 30;
 const SHELL_NAV_INSET_FALLBACK = 24;
 const LIST_PAD_WHEN_NO_NAV = 24;
 const LIST_PAD_NO_NAV_EXTRA = 32;
@@ -53,79 +50,17 @@ const DEFAULT_TRAINER_NAME = 'Trainer';
 
 // ===== HELPER FUNCTIONS =====
 
-function photoFromUserDoc(userData) {
-  return userData.photoURL || userData.photoUrl || userData.profilePhoto || userData.avatarUrl || userData.photo || null;
-}
-
-function mergeUserFieldsIntoTrainer(trainer, userData) {
-  const fromUser = photoFromUserDoc(userData);
-  const picked =
-    trainerPhotoUri(trainer) ||
-    (fromUser ? String(fromUser).trim() : null) ||
-    trainer.photoURL ||
-    trainer.photoUrl ||
-    null;
-  return {
-    ...trainer,
-    photoURL: picked || null,
-    displayName: trainer.displayName || userData.displayName || userData.name || trainer.name || null,
-    name: trainer.name || userData.name || userData.displayName || trainer.displayName || null,
-  };
-}
-
-async function fillMissingNameFromUserDoc(trainer) {
-  try {
-    const userSnap = await getDoc(doc(db, USERS_COLLECTION, trainer.id));
-    if (!userSnap.exists()) return trainer;
-    const fallback = userSnap.data() || {};
-    return {
-      ...trainer,
-      name: trainer.name || fallback.name || fallback.displayName || trainer.displayName,
-      displayName: trainer.displayName || fallback.displayName || fallback.name,
-    };
-  } catch {
-    return trainer;
-  }
-}
-
-async function enrichOneTrainer(trainer, userMap) {
+// Clients read the public trainers/{uid} listing only. Security rules keep users/{uid} private,
+// and keepTrainerListingUpdated copies the name and photo onto the listing.
+async function enrichOneTrainer(trainer) {
   let merged = { ...trainer };
-  const userData = userMap.get(trainer.id);
-  if (userData) {
-    merged = mergeUserFieldsIntoTrainer(merged, userData);
-  } else {
-    merged = await fillMissingNameFromUserDoc(merged);
-  }
   const normalizedUrl = trainerPhotoUri(merged);
   if (normalizedUrl && !merged.photoURL) merged = { ...merged, photoURL: normalizedUrl };
   return resolveTrainerPhotoWithStorageFallback(merged, storage);
 }
 
-async function loadUserDocsByIds(ids) {
-  const userMap = new Map();
-  for (let i = 0; i < ids.length; i += FIRESTORE_IN_CHUNK) {
-    const chunk = ids.slice(i, i + FIRESTORE_IN_CHUNK);
-    try {
-      // vocab: documentId() + 'in' reads many user docs in one query. Firestore caps `in` at 30.
-      const snap = await getDocs(
-        query(collection(db, USERS_COLLECTION), where(documentId(), 'in', chunk)),
-      );
-      snap.docs.forEach((userDoc) => userMap.set(userDoc.id, userDoc.data() || {}));
-    } catch {
-      // fallback per-trainer below
-    }
-  }
-  return userMap;
-}
-
-async function enrichEachTrainerWithUserPhoto(trainersList, userMap) {
-  return Promise.all(trainersList.map((trainer) => enrichOneTrainer(trainer, userMap)));
-}
-
-async function enrichTrainersFromUsers(trainersList) {
-  const ids = trainersList.map((trainer) => trainer.id).filter(Boolean);
-  const userMap = await loadUserDocsByIds(ids);
-  return enrichEachTrainerWithUserPhoto(trainersList, userMap);
+async function enrichTrainersWithPhotos(trainersList) {
+  return Promise.all(trainersList.map((trainer) => enrichOneTrainer(trainer)));
 }
 
 /**
@@ -418,8 +353,8 @@ const SearchTrainersScreen = ({
     lastTrainerDocRef.current = page.lastDoc;
     if (page.isShortPage) setHasMoreFromFirestore(false);
 
-    // 2. Fill photos and names from the matching users docs.
-    return enrichTrainersFromUsers(page.rows);
+    // 2. Resolve each listing photo (stored URL, or the Storage fallback).
+    return enrichTrainersWithPhotos(page.rows);
   }, []);
 
   useEffect(() => {

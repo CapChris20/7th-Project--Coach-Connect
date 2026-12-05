@@ -14,28 +14,22 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  collection,
   doc,
   setDoc,
-  getDocs,
-  query,
-  where,
   deleteDoc,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../../app-start/cloudConnection';
+import { getApiBase } from '../../for-both/online-connection/whereToConnect';
+import { getApiAuthHeaders } from '../../for-both/online-connection/attachLoginProof';
 
 // ===== NAMED CONSTANTS =====
 
 const REVIEWS_COLLECTION = 'reviews';
-const USERS_COLLECTION = 'users';
-const TRAINERS_COLLECTION = 'trainers';
+const refreshRatingPath = (trainerId) => `/api/trainers/${encodeURIComponent(trainerId)}/refresh-rating`;
 const STAR_COUNT = 5;
 const RATING_LABELS = ['', 'Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 const MAX_REVIEW_CHARS = 500;
-const EMPTY_RATING_AVERAGE = null;
-const EMPTY_REVIEW_COUNT = 0;
-const RATING_DECIMAL_PLACES = 10;
 const FILLED_STAR_COLOR = '#F97316';
 const EMPTY_STAR_COLOR = 'rgba(255,255,255,0.2)';
 const DIM_SUBMIT_OPACITY = 0.4;
@@ -48,35 +42,19 @@ function reviewDocumentId(trainerId, clientId) {
   return `${trainerId}_${clientId}`;
 }
 
-function ratingSummaryFromReviews(snapshot) {
-  if (snapshot.empty) {
-    return { rating: EMPTY_RATING_AVERAGE, reviewCount: EMPTY_REVIEW_COUNT };
+/**
+ * Ask the server to recalculate this trainer's star average from reviews/*.
+ * Clients may not write trainer docs, so the server sets rating + reviewCount.
+ * The review itself is already saved, so a failure here is not shown.
+ * @param {string} trainerId
+ */
+async function updateTrainerRating(trainerId) {
+  try {
+    const headers = await getApiAuthHeaders({ 'Content-Type': 'application/json' });
+    await fetch(`${getApiBase()}${refreshRatingPath(trainerId)}`, { method: 'POST', headers });
+  } catch (ignoredError) {
+    /* the average catches up on the next review */
   }
-  let totalStars = 0;
-  for (const reviewDoc of snapshot.docs) {
-    totalStars += reviewDoc.data().rating || 0;
-  }
-  const average = totalStars / snapshot.docs.length;
-  return {
-    rating: Math.round(average * RATING_DECIMAL_PLACES) / RATING_DECIMAL_PLACES,
-    reviewCount: snapshot.docs.length,
-  };
-}
-
-function updateTrainerRating(trainerId) {
-  const reviewsQuery = query(
-    collection(db, REVIEWS_COLLECTION),
-    where('trainerId', '==', trainerId),
-  );
-  return getDocs(reviewsQuery).then(async (snapshot) => {
-    const payload = ratingSummaryFromReviews(snapshot);
-    await setDoc(doc(db, USERS_COLLECTION, trainerId), payload, { merge: true });
-    try {
-      await setDoc(doc(db, TRAINERS_COLLECTION, trainerId), payload, { merge: true });
-    } catch (ignoredError) {
-      /* listing copy is optional */
-    }
-  });
 }
 
 function reviewDocumentPayload({

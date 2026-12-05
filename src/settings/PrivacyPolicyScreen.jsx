@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 // ===== NAMED CONSTANTS =====
 
-const LAST_UPDATED = 'December 4, 2026';
+const LAST_UPDATED = 'December 5, 2026';
 const CYAN = '#06B6D4';
 const PURPLE = '#C084FC';
 const BORDER_PAD = 0.6;
@@ -59,7 +59,7 @@ const POLICY_SECTIONS = [
   {
     title: '6. Coaches and clients',
     paragraphs: [
-      'If you connect with a trainer or client inside the product, information the app is designed to share with that person (such as progress, messages, shared files, and similar) may be visible to them as part of using Coach Connect. You should only share what you are comfortable having that other person see.',
+      'When you connect with a trainer, they can see your profile and setup answers, food log, daily check-ins, progress photos, workout plan, shared files, and the messages you send them. That includes meals and workouts that AI Coach logs for you. Your conversations with AI Coach are not shown to your trainer. If you remove your trainer, they lose access to your logs, check-ins, photos and plan; your past messages stay in your chat history. You should only share what you are comfortable having that other person see.',
     ],
   },
   {

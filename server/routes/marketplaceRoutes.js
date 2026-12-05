@@ -5,6 +5,7 @@ const {
   toPublicTrainerProfile,
   pickWritableTrainerFields,
 } = require('../lib/marketplaceAuth');
+const { refreshTrainerRating } = require('../lib/trainerRatingSummary');
 
 function registerMarketplaceRoutes(app, deps = {}) {
   const { verifyFirebaseBearerToken } = deps;
@@ -245,6 +246,26 @@ function registerMarketplaceRoutes(app, deps = {}) {
     } catch (error) {
       console.error('Error deleting trainer:', error);
       res.status(500).json({ error: 'Failed to delete trainer' });
+    }
+  });
+
+  // Recalculate a trainer's star rating after a client saves or removes a review.
+  // The app cannot write trainer docs (Firestore rules), so the average is set here.
+  app.post('/api/trainers/:id/refresh-rating', verifyFirebaseBearerToken, async (req, res) => {
+    if (!req.firebaseAuth?.uid) {
+      return res.status(401).json({ error: 'Sign in required' });
+    }
+    const trainerId = String(req.params.id || '').trim();
+    if (!trainerId || trainerId.includes('/') || trainerId.length > 128) {
+      return res.status(400).json({ error: 'Invalid trainer id' });
+    }
+
+    try {
+      const summary = await refreshTrainerRating(admin.firestore(), trainerId);
+      res.json(summary);
+    } catch (error) {
+      console.error('Error refreshing trainer rating:', error);
+      res.status(500).json({ error: 'Failed to refresh rating' });
     }
   });
 

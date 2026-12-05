@@ -18,7 +18,7 @@ const PINK = '#FF6B9D';
 const CYAN = '#06B6D4';
 const PURPLE = '#C084FC';
 const BORDER_PAD = 0.6;
-const LAST_UPDATED = 'December 4, 2026';
+const LAST_UPDATED = 'December 5, 2026';
 const SHELL_NAV_INSET_FALLBACK = 24;
 const SCROLL_BOTTOM_EXTRA = 24;
 const MIN_BOTTOM_INSET = 16;
@@ -110,7 +110,8 @@ function termsSections(contactLine) {
     {
       num: '07',
       title: 'Your account',
-      body: 'Keep your login private. Tell us if you think someone else accessed your account.',
+      body:
+        'Keep your login private. Tell us if you think someone else accessed your account. You must be at least 13 to use Coach Connect. If you are under 18, you need a parent or guardian’s permission. Trainers who coach anyone under 18 are responsible for getting that permission.',
     },
     {
       num: '08',
@@ -122,7 +123,7 @@ function termsSections(contactLine) {
       num: '09',
       title: 'Other payments',
       body:
-        'Client payments to a human coach (outside the trainer platform subscription) may use separate flows such as Stripe when enabled. In-app payments are optional. When a trainer takes a payment in the app, Coach Connect keeps a 5% platform fee from that payment; payments collected outside the app carry no Coach Connect fee. Those transactions are also subject to the payment provider’s terms.',
+        'Client payments to a human coach (outside the trainer platform subscription) may use separate flows such as Stripe when enabled. In-app payments are optional. When a trainer takes a payment in the app, Coach Connect keeps a 5% platform fee from that payment; payments collected outside the app carry no Coach Connect fee. Those transactions are also subject to the payment provider’s terms. The trainer is the seller of their coaching and sets their own prices and refund policy, so ask your trainer for a refund; trainers can refund a payment from their Stripe account. If a client disputes a card payment with their bank, Stripe handles the dispute with the trainer’s Stripe account, and the trainer is responsible for the disputed amount and any Stripe dispute fee.',
     },
     {
       num: '10',

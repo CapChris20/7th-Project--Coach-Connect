@@ -7,6 +7,13 @@ const { parseBookSessionFields, formatSessionLabel } = require('../bookSessionPa
 const { fetchOpenWorkoutPlanPayload } = require('../coachExtendedContext');
 const logger = require('../logger');
 
+// The AI Coach never sets a daily calorie target below this. Lower targets need a doctor or
+// dietitian; a trainer or the user can still set one by hand. Same value in the app's
+// src/ai-coach/coach-actions/carryOutAction.js (the app retries failed tool calls itself).
+const MIN_AI_CALORIE_TARGET = 1200;
+const BELOW_SAFE_CALORIES_MESSAGE =
+  "AI Coach won't set a daily target below 1,200 calories. Going that low is only safe with a doctor or dietitian supervising.";
+
 async function executeTool(userId, toolCall) {
   const db = admin.apps.length ? admin.firestore() : null;
   if (!db) return { success: false, message: 'Firestore unavailable (Firebase Admin not initialized)' };
@@ -35,6 +42,12 @@ async function executeTool(userId, toolCall) {
       let calories = num(params?.calories ?? params?.newCals ?? params?.calorieTarget);
       if (calories == null) {
         calories = Math.round(protein * 4 + carbs * 4 + fat * 9);
+      }
+      if ([protein, carbs, fat].some((grams) => grams < 0)) {
+        return { success: false, message: 'Macro targets cannot be negative.' };
+      }
+      if (calories < MIN_AI_CALORIE_TARGET) {
+        return { success: false, code: 'below_safe_minimum', message: BELOW_SAFE_CALORIES_MESSAGE };
       }
 
       const macroPayload = {

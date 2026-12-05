@@ -180,7 +180,8 @@ export function buildTrainerMarketplaceDoc(uid, userData = {}) {
         : AVAILABILITY_AVAILABLE_LABEL,
     offerFreeConsultation: userData.offerFreeConsultation === true,
     flexiblePricingAvailable: userData.flexiblePricingAvailable === true,
-    inviteCode: userData.inviteCode || null,
+    // Not public: clients get the code from their trainer. null clears codes on older listings.
+    inviteCode: null,
     onboardingCompleted: userData.onboardingCompleted === true,
     updatedAt: new Date().toISOString(),
   };

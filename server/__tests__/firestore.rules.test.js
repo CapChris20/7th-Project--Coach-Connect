@@ -264,3 +264,92 @@ describe('Firestore security rules — AI coach chat', () => {
     );
   });
 });
+
+// Queries are checked against the read rules. A signed-in stranger must not be able to list
+// other people's private data, while the queries the app sends keep working.
+describe('Private collections cannot be listed by strangers', () => {
+  const CONVERSATION_ID = `conv_${CLIENT_ID}_${TRAINER_ID}`;
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc(`trainer_clients/${TRAINER_ID}/clients/${CLIENT_ID}`).set({ clientId: CLIENT_ID });
+      await db.doc(`conversations/${CONVERSATION_ID}`).set({ participants: [CLIENT_ID, TRAINER_ID] });
+      await db.doc('messages/msg_private').set({ conversationId: CONVERSATION_ID, senderId: CLIENT_ID, text: 'hi' });
+      await db.doc('nutrition_logs/log_1').set({ user_id: CLIENT_ID, date: '2026-12-01', calories: 500 });
+      await db.doc(`daily_logs/${CLIENT_ID}_2026-12-01`).set({ userId: CLIENT_ID, weight: 180 });
+      await db.doc('completedWorkouts/done_1').set({ userId: CLIENT_ID });
+    });
+  });
+
+  test.each(['users', 'conversations', 'messages', 'nutrition_logs', 'daily_logs', 'completedWorkouts', 'events', 'notifications'])(
+    'stranger cannot list %s',
+    async (collectionName) => {
+      const db = testEnv.authenticatedContext(OTHER_CLIENT_ID).firestore();
+      await assertFails(db.collection(collectionName).get());
+    },
+  );
+
+  test('stranger cannot query another user\'s food logs or messages', async () => {
+    const db = testEnv.authenticatedContext(OTHER_CLIENT_ID).firestore();
+    await assertFails(db.collection('nutrition_logs').where('user_id', '==', CLIENT_ID).get());
+    await assertFails(db.collection('messages').where('conversationId', '==', CONVERSATION_ID).get());
+    await assertFails(db.collection('users').where('role', '==', 'trainer').get());
+  });
+
+  test('owner, conversation participant and linked trainer queries still work', async () => {
+    const client = testEnv.authenticatedContext(CLIENT_ID).firestore();
+    const trainer = testEnv.authenticatedContext(TRAINER_ID).firestore();
+    await assertSucceeds(client.collection('nutrition_logs').where('user_id', '==', CLIENT_ID).get());
+    await assertSucceeds(client.collection('completedWorkouts').where('userId', '==', CLIENT_ID).get());
+    await assertSucceeds(client.collection('conversations').where('participants', 'array-contains', CLIENT_ID).get());
+    await assertSucceeds(trainer.collection('messages').where('conversationId', '==', CONVERSATION_ID).get());
+    await assertSucceeds(trainer.collection('nutrition_logs').where('user_id', '==', CLIENT_ID).get());
+  });
+});
+
+describe('Trainer listing trust signals and client reviews', () => {
+  const REVIEW_ID = `${TRAINER_ID}_${CLIENT_ID}`;
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc(`trainers/${TRAINER_ID}`).set({ name: 'Coach', isVerified: false });
+      await db.doc(`trainer_clients/${TRAINER_ID}/clients/${CLIENT_ID}`).set({ clientId: CLIENT_ID });
+    });
+  });
+
+  test('trainer can edit their listing but not give themselves a badge or rating', async () => {
+    const listing = testEnv.authenticatedContext(TRAINER_ID).firestore().doc(`trainers/${TRAINER_ID}`);
+    await assertSucceeds(listing.set({ bio: 'New bio' }, { merge: true }));
+    await assertSucceeds(listing.set({ isVerified: false, faceVerificationStatus: 'pending' }, { merge: true }));
+    await assertFails(listing.set({ isVerified: true }, { merge: true }));
+    await assertFails(listing.set({ verified: true }, { merge: true }));
+    await assertFails(listing.set({ rating: 5, reviewCount: 300 }, { merge: true }));
+  });
+
+  test('new trainer listing cannot start out verified', async () => {
+    const db = testEnv.authenticatedContext(OTHER_CLIENT_ID).firestore();
+    await assertSucceeds(db.doc(`trainers/${OTHER_CLIENT_ID}`).set({ name: 'New', isVerified: false }));
+    await assertFails(testEnv.authenticatedContext('trainer999').firestore().doc('trainers/trainer999').set({ name: 'Fake', isVerified: true }));
+  });
+
+  test('linked client can save, edit and delete their own review', async () => {
+    const review = testEnv.authenticatedContext(CLIENT_ID).firestore().doc(`reviews/${REVIEW_ID}`);
+    const payload = { trainerId: TRAINER_ID, clientId: CLIENT_ID, clientFirstName: 'Client', rating: 5, text: 'Great coach' };
+    await assertSucceeds(review.set(payload));
+    await assertSucceeds(review.set({ ...payload, rating: 4, text: null }));
+    await assertSucceeds(review.delete());
+  });
+
+  test('reviews are limited to linked clients, their own id and 1-5 stars', async () => {
+    const stranger = testEnv.authenticatedContext(OTHER_CLIENT_ID).firestore();
+    const client = testEnv.authenticatedContext(CLIENT_ID).firestore();
+    const base = { trainerId: TRAINER_ID, clientId: CLIENT_ID, rating: 5, text: 'ok' };
+    await assertFails(stranger.doc(`reviews/${TRAINER_ID}_${OTHER_CLIENT_ID}`).set({ ...base, clientId: OTHER_CLIENT_ID }));
+    await assertFails(stranger.doc(`reviews/${REVIEW_ID}`).set(base));
+    await assertFails(client.doc(`reviews/${REVIEW_ID}`).set({ ...base, rating: 6 }));
+    await assertFails(client.doc(`reviews/${REVIEW_ID}`).set({ ...base, text: 'x'.repeat(501) }));
+    await assertSucceeds(stranger.collection('reviews').where('trainerId', '==', TRAINER_ID).get());
+  });
+});

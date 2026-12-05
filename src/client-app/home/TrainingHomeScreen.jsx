@@ -35,6 +35,8 @@ import {
 import { auth, db } from '../../app-start/cloudConnection';
 import { postRemotePushNotify } from '../../for-both/online-connection/sendPhoneAlert';
 import { postDashboardNotification } from '../../for-both/online-connection/loadHomeAlerts';
+import { getApiBase } from '../../for-both/online-connection/whereToConnect';
+import { getApiAuthHeaders } from '../../for-both/online-connection/attachLoginProof';
 import { getLocalDateKey, msUntilLocalMidnight } from '../../helpers/getLocalDay';
 import { todaysDate } from '../../daily-stats/todaysDate';
 import {
@@ -2026,6 +2028,16 @@ function TrainingHomeScreenLayout({
                     <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
                   </View>
                 </LinearGradient>
+                <TouchableOpacity
+                  onPress={promptForTrainerCode}
+                  activeOpacity={0.85}
+                  hitSlop={8}
+                  style={emptyTrainerStyles.codeLink}
+                  accessibilityRole="button"
+                  accessibilityLabel="Enter a code from your trainer"
+                >
+                  <Text style={emptyTrainerStyles.codeLinkText}>Have a code from your trainer? Enter it</Text>
+                </TouchableOpacity>
               </View>
             </ColorBorderShell>
           </TouchableOpacity>
@@ -2849,6 +2861,45 @@ const trainerSectionStyles = StyleSheet.create({
   },
 });
 
+// Already signed up without a trainer? Enter the code your trainer shared. The server links
+// you, and the client shell's live trainer_client_links listener swaps this card for your trainer.
+const LINK_TRAINER_CODE_PATH = '/api/clients/link-trainer-code';
+const LINK_FAILED_MESSAGE = 'Could not connect right now. Try again in a minute.';
+
+async function sendTrainerCode(typedCode) {
+  const headers = await getApiAuthHeaders({ 'Content-Type': 'application/json' });
+  const response = await fetch(`${getApiBase()}${LINK_TRAINER_CODE_PATH}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ code: typedCode }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body?.error || LINK_FAILED_MESSAGE);
+  return body;
+}
+
+function promptForTrainerCode() {
+  Alert.prompt(
+    'Enter your trainer’s code',
+    'Your trainer can share a code like ABC-DEF.',
+    [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Connect',
+        onPress: async (typedCode) => {
+          try {
+            const result = await sendTrainerCode(typedCode);
+            Alert.alert('Connected', `You’re now connected with ${result?.trainerName || 'your trainer'}.`);
+          } catch (error) {
+            Alert.alert('Could not connect', error?.message || LINK_FAILED_MESSAGE);
+          }
+        },
+      },
+    ],
+    'plain-text',
+  );
+}
+
 const emptyTrainerStyles = StyleSheet.create({
   touchWrap: {
     marginTop: 12,
@@ -2908,6 +2959,17 @@ const emptyTrainerStyles = StyleSheet.create({
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: 0.3,
+  },
+  // Same text-button look as this page's "Edit" and "Edit mood" links.
+  codeLink: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+  },
+  codeLinkText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FF6B9D',
+    textAlign: 'center',
   },
 });
 

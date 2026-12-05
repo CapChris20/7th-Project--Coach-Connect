@@ -51,13 +51,14 @@ function formatInviteCodeWithDash(cleanedCode) {
 }
 
 /**
- * Apply the successful-code UI: checkmark on, error off, trainerId merged into onboarding answers.
+ * Apply the successful-code UI: checkmark on, error off, trainerId and the code merged into onboarding answers.
  * @param {object} validationResponse
+ * @param {string} normalizedCode e.g. ABC-DEF
  * @param {Function} setCodeValid
  * @param {Function} setCodeError
  * @param {Function} setOnboardingData
  */
-function applyValidTrainerCode(validationResponse, setCodeValid, setCodeError, setOnboardingData) {
+function applyValidTrainerCode(validationResponse, normalizedCode, setCodeValid, setCodeError, setOnboardingData) {
   setCodeValid(true);
   setCodeError(null);
   // vocab/symbol: (currentOnboardingData) => ({ ...currentOnboardingData, ... }) = functional state update;
@@ -65,6 +66,8 @@ function applyValidTrainerCode(validationResponse, setCodeValid, setCodeError, s
   setOnboardingData((currentOnboardingData) => ({
     ...currentOnboardingData,
     trainerId: validationResponse.trainerId,
+    // The server links only when this matches the trainer's own code; it is not saved.
+    trainerInviteCode: normalizedCode,
   }));
 }
 
@@ -144,7 +147,7 @@ export async function validateTrainerCodeWithDeps(code, deps) {
     // Require BOTH flags: `valid` alone isn't enough, because trainerId is the thing we actually
     // need — it's what links this client to that trainer when onboarding saves.
     if (validationResponse?.valid && validationResponse?.trainerId) {
-      applyValidTrainerCode(validationResponse, setCodeValid, setCodeError, setOnboardingData);
+      applyValidTrainerCode(validationResponse, normalized, setCodeValid, setCodeError, setOnboardingData);
     } else {
       // Server answered clearly: the code just doesn't exist. No error message on purpose — the red
       // field plus the shake already say it, and a sentence here would be redundant noise.

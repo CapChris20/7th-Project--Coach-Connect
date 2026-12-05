@@ -15,9 +15,23 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/trainer_clients/$(request.auth.uid)/clients/$(userId));
     }
     // Trainers collection (searchable trainer profiles)
+    // Trust signals on the public listing are set by the server only (certificate check,
+    // review average). A trainer may clear isVerified (new face photo) but never set it.
+    function trainerServerOnlyFields() {
+      return ['verified', 'certificationVerificationStatus', 'certificationVerifiedAt',
+              'aiVerification', 'rating', 'reviewCount', 'reviews'];
+    }
+
     match /trainers/{trainerId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == trainerId;
+      allow create: if request.auth != null && request.auth.uid == trainerId
+        && !request.resource.data.keys().hasAny(trainerServerOnlyFields())
+        && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false);
+      allow update: if request.auth != null && request.auth.uid == trainerId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(trainerServerOnlyFields())
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['isVerified'])
+            || request.resource.data.isVerified == false);
+      allow delete: if request.auth != null && request.auth.uid == trainerId;
 
       match /importedData/{importId} {
         allow read, write: if request.auth != null && request.auth.uid == trainerId;
@@ -52,9 +66,9 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/conversations/$('conv_' + userId + '_' + request.auth.uid)) ||
         exists(/databases/$(database)/documents/conversations/$('conv_' + request.auth.uid + '_' + userId))
       );
-      
-      // Allow list queries for trainer search (needed for where('role', '==', 'trainer') queries)
-      allow list: if request.auth != null;
+
+      // No open list rule: a query only works when every result passes the read rule above.
+      // Trainer search reads the public trainers/* docs, never users/*.
 
       // Writes: owner profile fields; trainer may set only trainerId on a client doc (marketplace accept).
       // Billing / Stripe identity fields are server-only (Admin SDK).
@@ -182,11 +196,12 @@ service cloud.firestore {
       // on the missing doc and Firestore denies the probe with "Missing or insufficient
       // permissions" — so every first-time marketplace Connect/Continue failed before the
       // create rule below could ever run. A missing doc returns no data, so this leaks nothing.
-      allow read: if request.auth != null
+      allow get: if request.auth != null
         && (resource == null || request.auth.uid in resource.data.participants);
 
-      // Allow list queries for conversations where user is participant
-      allow list: if request.auth != null;
+      // Queries must filter on participants array-contains the caller's uid.
+      allow list: if request.auth != null
+        && request.auth.uid in resource.data.participants;
 
       // Only authenticated users can create — and they must include themselves as participant
       allow create: if request.auth != null
@@ -233,8 +248,7 @@ service cloud.firestore {
       allow read: if request.auth != null
         && resource.data.conversationId is string
         && isConversationParticipant(resource.data.conversationId);
-
-      allow list: if request.auth != null;
+      // No open list rule: queries must filter on conversationId == a conversation the caller is in.
 
       allow create: if request.auth != null
         && request.auth.uid == request.resource.data.senderId
@@ -276,8 +290,7 @@ service cloud.firestore {
       allow read: if request.auth != null && 
         resource.data.userId == request.auth.uid;
       
-      // Allow list queries (for getTodaysWorkouts) - user can query their own workouts
-      allow list: if request.auth != null;
+      // Queries must filter on userId == the caller's uid (read rule covers list).
       
       // Allow create if userId matches authenticated user
       allow create: if request.auth != null && 
@@ -294,11 +307,7 @@ service cloud.firestore {
       allow read: if request.auth != null && 
         resource.data.userId == request.auth.uid;
       
-      // Allow list queries - user can query their own templates
-      // Note: For queries with where('userId', '==', userId), Firestore validates
-      // that only documents matching the query are returned, and the read rule
-      // above ensures only the user's own templates are accessible
-      allow list: if request.auth != null;
+      // Queries must filter on userId == the caller's uid (read rule covers list).
       
       // Create: userId must match authenticated user
       allow create: if request.auth != null && 
@@ -315,8 +324,7 @@ service cloud.firestore {
       allow read: if request.auth != null && 
         resource.data.userId == request.auth.uid;
       
-      // Allow list queries - user can query their own active workouts
-      allow list: if request.auth != null;
+      // Queries must filter on userId == the caller's uid (read rule covers list).
       
       // Create: userId must match authenticated user
       allow create: if request.auth != null && 
@@ -333,8 +341,7 @@ service cloud.firestore {
       allow read: if request.auth != null && 
         resource.data.userId == request.auth.uid;
       
-      // Allow list queries - user can query their own completed workouts
-      allow list: if request.auth != null;
+      // Queries must filter on userId == the caller's uid (read rule covers list).
       
       // Create: userId must match authenticated user (only system creates these)
       allow create: if request.auth != null && 
@@ -357,16 +364,15 @@ service cloud.firestore {
     // Nutrition logs
     match /nutrition_logs/{logId} {
       // Allow read if user owns the log OR trainer is reading a client's logs (for CRM)
+      // Covers queries too: filter on user_id (or legacy userId) == the caller, or == a linked client.
       allow read: if request.auth != null && (
         resource.data.user_id == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
         (
           exists(/databases/$(database)/documents/trainer_clients/$(request.auth.uid)/clients/$(resource.data.user_id)) &&
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'trainer'
         )
       );
-      
-      // Allow list queries - user can query their own logs; trainer can query a client's logs
-      allow list: if request.auth != null;
       
       // Allow create if user_id matches authenticated user
       allow create: if request.auth != null && 
@@ -388,8 +394,7 @@ service cloud.firestore {
         )
       );
       
-      // Allow list queries - user can query their own goals
-      allow list: if request.auth != null;
+      // No list rule: goals are read by id (the doc id is the user's uid).
       
       // Allow create if goalId matches authenticated user
       allow create: if request.auth != null && goalId == request.auth.uid;
@@ -398,7 +403,25 @@ service cloud.firestore {
       allow update, delete: if request.auth != null && goalId == request.auth.uid;
     }
     
-    // Trainer reviews
+    // Client reviews of a trainer: reviews/{trainerId}_{clientId}, one per pair.
+    // Shown on trainer profiles, so any signed-in user can read them. Only a client linked to
+    // that trainer can write their own review; the server recalculates the trainer's average.
+    match /reviews/{reviewId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.resource.data.clientId == request.auth.uid
+        && request.resource.data.trainerId is string
+        && reviewId == request.resource.data.trainerId + '_' + request.auth.uid
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && (request.resource.data.get('text', null) == null
+            || (request.resource.data.text is string && request.resource.data.text.size() <= 500))
+        && exists(/databases/$(database)/documents/trainer_clients/$(request.resource.data.trainerId)/clients/$(request.auth.uid));
+      allow delete: if request.auth != null && resource.data.clientId == request.auth.uid;
+    }
+
+    // Trainer reviews (legacy collection; the app writes reviews/* above)
     match /trainerReviews/{reviewId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null && 
@@ -564,8 +587,12 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/trainer_clients/$(trainerUid)/clients/$(request.auth.uid))
       );
 
-      // Allow list queries; per-document reads are still enforced by the allow read rule above.
-      allow list: if request.auth != null;
+      // Queries: the trainer's own calendar, or a client filtering on clientId == their uid.
+      allow list: if request.auth != null && (
+        request.auth.uid == trainerUid ||
+        resource.data.clientId == request.auth.uid ||
+        exists(/databases/$(database)/documents/trainer_clients/$(trainerUid)/clients/$(request.auth.uid))
+      );
 
       allow create: if request.auth != null
         && request.auth.uid == trainerUid
@@ -609,8 +636,7 @@ service cloud.firestore {
         )
       );
       
-      // Allow list queries for trainers to query their clients
-      allow list: if request.auth != null;
+      // Queries must filter on trainerId == the caller's uid (read rule covers list).
       
       // Update: Only trainer who owns the client can update
       allow update: if (
@@ -672,8 +698,7 @@ service cloud.firestore {
         )
       );
       
-      // Allow list queries for trainers to query their notifications
-      allow list: if request.auth != null;
+      // Queries must filter on trainerUid or clientUid == the caller's uid (read rule covers list).
       
       // Update: Only recipient can update (mark as read)
       allow update: if (
@@ -696,9 +721,6 @@ service cloud.firestore {
     match /events/{eventId} {
       // Create: Authenticated users can create events
       allow create: if request.auth != null;
-      
-      // Allow list queries for authenticated users (needed for queries)
-      allow list: if request.auth != null;
       
       // Read: Allow read if user is trainer or client mentioned in event
       allow read: if (
@@ -891,8 +913,7 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid ||
         isLinkedTrainer(resource.data.userId)
       );
-      // Allow list queries; per-document reads are still enforced above.
-      allow list: if request.auth != null;
+      // Queries must filter on userId == the caller or a linked client (read rule covers list).
       allow create, update: if request.auth != null && (
         request.resource.data.userId == request.auth.uid ||
         isLinkedTrainer(request.resource.data.userId)
