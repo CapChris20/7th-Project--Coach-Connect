@@ -374,8 +374,8 @@ class Parser {
 
   parseAdd() {
     let leftValue = this.parseMul();
-    // while(true)+break keeps "+", "-", and "&" in one loop without rewriting to while remaining>=0.
-    while (true) {
+    // for(;;)+break keeps "+", "-", and "&" in one loop without rewriting to while remaining>=0.
+    for (;;) {
       this.skipWs();
       const operator = this.src[this.pos];
       if (operator !== '+' && operator !== '-' && operator !== '&') break;
@@ -387,7 +387,7 @@ class Parser {
 
   parseMul() {
     let leftValue = this.parseUnary();
-    while (true) {
+    for (;;) {
       this.skipWs();
       const operator = this.src[this.pos];
       if (operator !== '*' && operator !== '/') break;

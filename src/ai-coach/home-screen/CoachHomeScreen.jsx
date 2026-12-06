@@ -614,11 +614,12 @@ const CanHelpWithCarousel = ({ items, isDark, t, onPress }) => {
   const list = (items || []).filter(Boolean);
   const [index, setIndex] = useState(0);
 
-  if (!list.length) return null;
-
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
     if (viewableItems?.[0]?.index != null) setIndex(viewableItems[0].index);
   }).current;
+
+  // Hooks must run on every render, so bail out only after them.
+  if (!list.length) return null;
 
   return (
     <View style={{ width: '100%', marginTop: 4 }}>

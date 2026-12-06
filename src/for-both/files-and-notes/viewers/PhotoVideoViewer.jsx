@@ -79,7 +79,6 @@ function viewerColors(isDark) {
  * @param {{ visible: boolean, url?: string, kind?: string, name?: string, isDark?: boolean, onClose: Function }} props
  */
 export default function PhotoVideoViewer({ visible, url, kind, name, isDark = true, onClose }) {
-  if (!visible || !url) return null;
   const colors = viewerColors(isDark);
   const isVideo = kind === KIND_VIDEO;
 
@@ -87,6 +86,9 @@ export default function PhotoVideoViewer({ visible, url, kind, name, isDark = tr
     const rawTitle = name || (kind === KIND_VIDEO ? DEFAULT_VIDEO_TITLE : DEFAULT_PHOTO_TITLE);
     return clippedTitle(rawTitle);
   }, [name, kind]);
+
+  // Hooks must run on every render, so bail out only after them.
+  if (!visible || !url) return null;
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>

@@ -56,7 +56,6 @@ function loadingCardGradient(isDark) {
  * @param {{ visible: boolean, url?: string, name?: string, isDark?: boolean, onClose: Function }} props
  */
 export default function PdfViewer({ visible, url, name, isDark = true, onClose }) {
-  if (!url) return null;
   const { background, textColor, muted } = viewerColors(isDark);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -65,6 +64,9 @@ export default function PdfViewer({ visible, url, name, isDark = true, onClose }
   }, [visible, url]);
 
   const title = useMemo(() => shortenDocumentTitle(name), [name]);
+
+  // Hooks must run on every render, so bail out only after them.
+  if (!url) return null;
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>

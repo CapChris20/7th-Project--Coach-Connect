@@ -1053,7 +1053,7 @@ export default function ManualWorkoutPlanBuilderScreen({
                         <Ionicons name="pencil" size={16} color={palette.pink} />
                       </TouchableOpacity>
                     ))}
-                    {!!ex.notes ? <Text style={styles.exNotes}>{ex.notes}</Text> : null}
+                    {ex.notes ? <Text style={styles.exNotes}>{ex.notes}</Text> : null}
                   </GradientCard>
                   );
                 })
@@ -1083,7 +1083,7 @@ export default function ManualWorkoutPlanBuilderScreen({
                 <Text style={styles.summaryMeta}>
                   {duration} · {planType}
                 </Text>
-                {!!description.trim() ? <Text style={styles.summaryDesc}>{description}</Text> : null}
+                {description.trim() ? <Text style={styles.summaryDesc}>{description}</Text> : null}
                 <TouchableOpacity
                   onPress={() => {
                     setStep(1);

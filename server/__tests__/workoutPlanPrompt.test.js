@@ -42,7 +42,7 @@ describe('workoutPlanPrompt preferred exercises', () => {
     expect(prompt).toContain('PREFERRED EXERCISES');
     expect(prompt).toContain('Shoulder impingement');
     expect(prompt).not.toMatch(/banned.*Lat Pulldown/i);
-    expect(prompt).toContain('preferred exercises must appear in the plan when feasible');
+    expect(prompt).toContain('preferred/liked exercises must appear early in the plan when feasible');
     expect(prompt).toContain('Training Days Per Week: 4');
     expect(prompt).toContain('EXACTLY 4 day(s)');
     expect(prompt).not.toContain('5-day per week');

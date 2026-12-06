@@ -675,7 +675,10 @@ function filterAndKeepClose(typedText, merged, trusted, limit) {
   }
   const trustedClose = filterFoodSearchRows(typedText, trusted, TRUSTED_SEED_LIMIT);
   if (trustedClose.length > 0) {
-    return keepCloseMacroRows([...trustedClose, ...filtered], Math.min(limit, CLOSE_MACRO_CAP));
+    // `merged` can already hold these trusted rows, so drop the copies before putting them first.
+    const trustedIds = new Set(trustedClose.map((row) => row.id));
+    const otherRows = filtered.filter((row) => !(row.id && trustedIds.has(row.id)));
+    return keepCloseMacroRows([...trustedClose, ...otherRows], Math.min(limit, CLOSE_MACRO_CAP));
   }
   return filtered;
 }
