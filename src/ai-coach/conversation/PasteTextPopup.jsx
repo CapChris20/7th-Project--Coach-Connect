@@ -12,6 +12,7 @@ import NbButton from '../../look-and-feel/NbButton';
 
 // ===== NAMED CONSTANTS =====
 
+
 // Manipulate here: wait for slide-in before focus so the keyboard does not fight the animation.
 const FOCUS_AFTER_OPEN_MS = 120;
 const SHEET_TITLE = 'Paste text';

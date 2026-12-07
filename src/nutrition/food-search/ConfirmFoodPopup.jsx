@@ -10,7 +10,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { finalizeBarcodeFood, resolveServingGrams, parseServingQtyInput, totalGramsFromServing } from '../food-details/servingSizeMath';
+import {
+  finalizeBarcodeFood,
+  resolveServingGrams,
+  parseServingQtyInput,
+  totalGramsFromServing,
+  normalizeServingUnitWord,
+  formatServingSizeDisplayLine,
+} from '../food-details/servingSizeMath';
 import { macrosAtGrams } from '../barcode/scannedProductSummary';
 import { normalizeFoodForLog } from '../food-search/cleanSearchText';
 import { normalizeFoodRecordForStorage } from '../food-search/readableFoodTitle';
@@ -98,11 +105,13 @@ function mealTitle(mealType) {
  */
 function unitFromFood(food) {
   if (!food) return 'serving';
-  if (food.servingUnit) return food.servingUnit;
-  if (food.serving_unit) return food.serving_unit;
-  if (food.portion_text) return food.portion_text;
-  if (food.serving_label) return food.serving_label;
-  return 'serving';
+  const rawUnit =
+    food.servingUnit ||
+    food.serving_unit ||
+    food.portion_text ||
+    food.serving_label ||
+    'serving';
+  return normalizeServingUnitWord(rawUnit);
 }
 
 /**
@@ -368,7 +377,7 @@ function ServingControlsCard({
   onOpenEdit,
   colors
 }) {
-  const servingSizeLine = `1 ${servingUnit} • ${Math.round(servingGrams)} g`;
+  const servingSizeLine = formatServingSizeDisplayLine(servingUnit, servingGrams);
   return <HardShadow radius={borderRadius.nbCard} offset={nb.shadowOffsetCard} style={{
     marginBottom: 16
   }}>

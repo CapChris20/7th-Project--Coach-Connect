@@ -41,7 +41,7 @@ const OFF_SEARCH_HEADERS = {
 };
 
 const FOOD_SERVER_FETCH_TIMEOUT_MS = 10000;
-const NUTRITION_CONSENSUS_FETCH_TIMEOUT_MS = 28000;
+const NUTRITION_CONSENSUS_FETCH_TIMEOUT_MS = 4000;
 const OFF_FETCH_TIMEOUT_MS = 12000;
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
@@ -230,11 +230,12 @@ let fetchWithTimeout;
  * @param {number} [limit]
  * @returns {Promise<object[]>}
  */
-async function searchFoods(query, limit = DEFAULT_SEARCH_LIMIT) {
+async function searchFoods(query, limit = DEFAULT_SEARCH_LIMIT, options = {}) {
   const cacheKey = `${SEARCH_CACHE_PREFIX}${query}_${limit}`;
   const startedAt = Date.now();
   const raceId = buildFoodSearchRaceId(startedAt);
   const typedText = String(query || '').trim();
+  const { signal, onConsensusUpdate } = options || {};
 
   try {
     lastSearchHint = null;
@@ -282,7 +283,7 @@ async function searchFoods(query, limit = DEFAULT_SEARCH_LIMIT) {
       return searchFoodsWhenSignedOut(typedText, limit, trustedMenuFoods);
     }
 
-    // 4c. Signed in → ask the server, filter, present cards.
+    // 4c. Signed in → show fast path immediately, merge consensus when it arrives.
     return searchFoodsWhenSignedIn(
       typedText,
       limit,
@@ -291,8 +292,13 @@ async function searchFoods(query, limit = DEFAULT_SEARCH_LIMIT) {
       loginHeaders,
       raceId,
       startedAt,
+      signal,
+      onConsensusUpdate,
     );
   } catch (error) {
+    if (signal && signal.aborted) {
+      return [];
+    }
     // 5. Network died → try offline recover.
     if (isNetworkSearchError(error)) {
       logger.warn('🍔 Food search network failure', {
@@ -443,14 +449,25 @@ export default foodSearchApi;
 // ===== PLUMBING — skip unless debugging food search / OFF / server fallback =====
 
 
-// vocab: AbortController = cancel a fetch that sat too long.
+// vocab: AbortController = cancel a fetch that sat too long or was superseded by typing.
 fetchWithTimeout = async function fetchWithTimeout(url, init = {}, timeoutMs = FOOD_SERVER_FETCH_TIMEOUT_MS) {
   const controller = new AbortController();
+  const externalSignal = init.signal;
+  if (externalSignal && externalSignal.aborted) {
+    controller.abort();
+  }
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal && typeof externalSignal.addEventListener === 'function') {
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(timeoutId);
+    if (externalSignal && typeof externalSignal.removeEventListener === 'function') {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 };
 
@@ -890,7 +907,7 @@ async function consensusRowsFromResponse(response, typedText) {
   return { rows, payload: data };
 }
 
-async function tryOneConsensusBase(base, typedText, foodName, restaurant, authHeaders) {
+async function tryOneConsensusBase(base, typedText, foodName, restaurant, authHeaders, signal) {
   try {
     const response = await fetchWithTimeout(
       `${base}/api/nutrition/search`,
@@ -898,6 +915,7 @@ async function tryOneConsensusBase(base, typedText, foodName, restaurant, authHe
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({ foodName, restaurant }),
+        signal,
       },
       NUTRITION_CONSENSUS_FETCH_TIMEOUT_MS,
     );
@@ -907,6 +925,7 @@ async function tryOneConsensusBase(base, typedText, foodName, restaurant, authHe
     const result = await consensusRowsFromResponse(response, typedText);
     return { stop: true, result };
   } catch (error) {
+    if (signal && signal.aborted) return { stop: true, result: null };
     const message = errorMessageText(error);
     const isTimeout = errorName(error) === 'AbortError';
     logger.warn('🍔 Nutrition consensus failed', {
@@ -918,14 +937,22 @@ async function tryOneConsensusBase(base, typedText, foodName, restaurant, authHe
   }
 }
 
-async function searchNutritionConsensus(query, authHeaders) {
+async function searchNutritionConsensus(query, authHeaders, signal) {
   const typedText = String(query || '').trim();
   if (!typedText) return null;
 
   const { foodName, restaurant } = parseNutritionSearchQuery(typedText);
   const bases = getResilientApiBases();
   for (let index = 0; index < bases.length; index += 1) {
-    const attempt = await tryOneConsensusBase(bases[index], typedText, foodName, restaurant, authHeaders);
+    if (signal && signal.aborted) return null;
+    const attempt = await tryOneConsensusBase(
+      bases[index],
+      typedText,
+      foodName,
+      restaurant,
+      authHeaders,
+      signal,
+    );
     if (attempt.stop) return attempt.result;
   }
   return null;
@@ -940,13 +967,13 @@ function isFallbackHttpStatus(status) {
   return false;
 }
 
-async function tryOneLegacyBase(base, typedText, limit, authHeaders) {
+async function tryOneLegacyBase(base, typedText, limit, authHeaders, signal) {
   const url = `${base}/api/food/search?query=${encodeURIComponent(typedText)}&limit=${limit}`;
   try {
     logger.debug('🔍 Searching food', { q: typedText, url });
     const response = await fetchWithTimeout(
       url,
-      { method: 'GET', headers: authHeaders },
+      { method: 'GET', headers: authHeaders, signal },
       FOOD_SERVER_FETCH_TIMEOUT_MS,
     );
     if (__DEV__ && response && response.ok) logger.debug('🍔 Food search server', base);
@@ -961,12 +988,13 @@ async function tryOneLegacyBase(base, typedText, limit, authHeaders) {
   }
 }
 
-async function fetchLegacySearchResponse(typedText, limit, authHeaders) {
+async function fetchLegacySearchResponse(typedText, limit, authHeaders, signal) {
   let response;
   let fetchErr;
   const bases = getResilientApiBases();
   for (let index = 0; index < bases.length; index += 1) {
-    const attempt = await tryOneLegacyBase(bases[index], typedText, limit, authHeaders);
+    if (signal && signal.aborted) break;
+    const attempt = await tryOneLegacyBase(bases[index], typedText, limit, authHeaders, signal);
     if (attempt.response) {
       response = attempt.response;
       break;
@@ -986,9 +1014,9 @@ async function fallbackLegacyWhenHttpFailed(typedText, limit, status) {
   return presentSearchResults(offline, typedText);
 }
 
-async function searchFoodsLegacy(query, limit, authHeaders) {
+async function searchFoodsLegacy(query, limit, authHeaders, signal) {
   const typedText = String(query || '').trim();
-  const { response, fetchErr } = await fetchLegacySearchResponse(typedText, limit, authHeaders);
+  const { response, fetchErr } = await fetchLegacySearchResponse(typedText, limit, authHeaders, signal);
   if (!response) {
     throw fetchErr || new Error('Network request failed');
   }
@@ -1128,52 +1156,67 @@ searchFoodsWhenSignedIn = async function searchFoodsWhenSignedIn(
   loginHeaders,
   raceId,
   startedAt,
+  signal,
+  onConsensusUpdate,
 ) {
-  // 1. Ask the server for consensus macros + the older search list.
-  const { consensusResult, legacyResults } = await askServerForBothLists(
-    typedText,
-    limit,
-    loginHeaders,
+  // 1. Start both server paths in parallel so consensus doesn't block the fast path.
+  const consensusPromise = searchNutritionConsensus(typedText, loginHeaders, signal).catch(
+    () => null,
   );
+  const legacyResults = await searchFoodsLegacy(typedText, limit, loginHeaders, signal);
+  if (signal && signal.aborted) return [];
 
-  // 2. Mix trusted menu seeds into those lists.
-  let nutritionRows = [];
-  if (consensusResult && Array.isArray(consensusResult.rows)) {
-    nutritionRows = consensusResult.rows;
-  }
-  const mergedFoods = mergeTrustedIntoSearch(
-    nutritionRows,
-    legacyResults,
-    trustedMenuFoods,
-    limit,
-  );
-  const rawMergedCount = Array.isArray(mergedFoods) ? mergedFoods.length : 0;
+  // 2. Present the fast path immediately (legacy + trusted menu seeds + offline refill).
+  const fastMerged = mergeTrustedIntoSearch([], legacyResults, trustedMenuFoods, limit);
+  let fastFiltered = filterAndKeepClose(typedText, fastMerged, trustedMenuFoods, limit);
+  fastFiltered = await refillFromOfflineIfEmpty(typedText, fastFiltered, limit);
+  const fastPresented = presentSearchResults(fastFiltered, typedText);
+  if (fastPresented.length > 0) setCache(cacheKey, fastPresented);
 
-  // 3. Drop cousins / keep close macros; refill from offline if blank.
-  let foodsToShow = filterAndKeepClose(typedText, mergedFoods, trustedMenuFoods, limit);
-  const postFilterCount = foodsToShow.length;
-  foodsToShow = await refillFromOfflineIfEmpty(typedText, foodsToShow, limit);
-
-  // 4. Shape cards for the search screen; cache when we have any.
-  const presented = presentSearchResults(foodsToShow, typedText);
-  if (presented.length === 0) {
-    lastSearchHint = lastSearchHint || FOOD_SEARCH_OFFLINE_HINT;
-    setEmptySearchHint(typedText, findConsumerBrandInQuery(typedText));
-  }
-  if (presented.length > 0) setCache(cacheKey, presented);
-
-  logger.debug('✅ Food search success', {
+  logger.debug('⚡ Food search fast path', {
     raceId,
     query: typedText,
     trusted: trustedMenuFoods.length,
-    nutritionRows: nutritionRows.length,
     legacy: legacyResults.length,
-    rawMerged: rawMergedCount,
-    postFilter: postFilterCount,
-    presented: presented.length,
-    hint: lastSearchHint,
+    presented: fastPresented.length,
     ms: Date.now() - startedAt,
   });
-  return presented;
+
+  // 3. When consensus arrives later, merge it in without blocking the first render.
+  consensusPromise.then((consensusResult) => {
+    if (signal && signal.aborted) return;
+    let nutritionRows = [];
+    if (consensusResult && Array.isArray(consensusResult.rows)) {
+      nutritionRows = consensusResult.rows;
+    }
+    logger.debug('🍔 Food search consensus path', {
+      raceId,
+      query: typedText,
+      nutritionRows: nutritionRows.length,
+      ms: Date.now() - startedAt,
+    });
+    if (nutritionRows.length === 0) return;
+
+    const mergedFoods = mergeTrustedIntoSearch(
+      nutritionRows,
+      legacyResults,
+      trustedMenuFoods,
+      limit,
+    );
+    const filtered = filterAndKeepClose(typedText, mergedFoods, trustedMenuFoods, limit);
+    const mergedPresented = presentSearchResults(filtered, typedText);
+    if (mergedPresented.length === 0) return;
+
+    setCache(cacheKey, mergedPresented);
+    if (typeof onConsensusUpdate === 'function') {
+      onConsensusUpdate(mergedPresented);
+    }
+  });
+
+  if (fastPresented.length === 0) {
+    lastSearchHint = lastSearchHint || FOOD_SEARCH_OFFLINE_HINT;
+    setEmptySearchHint(typedText, findConsumerBrandInQuery(typedText));
+  }
+  return fastPresented;
 };
 

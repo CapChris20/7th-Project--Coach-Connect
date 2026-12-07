@@ -240,6 +240,7 @@ function serializeChatMessage(message) {
   }
   if (message.toolConfirmed) payload.toolConfirmed = true;
   if (message.isToolResult) payload.isToolResult = true;
+  if (message.photoNotes) payload.photoNotes = message.photoNotes;
   return stripUndefinedDeep(payload);
 }
 
@@ -1858,6 +1859,7 @@ async function finishCoachSendSuccess({
     followUpPrompts: prepared.followUpPrompts,
     time: formatCoachMessageTime(),
     source: coachResponse.source,
+    photoNotes: coachResponse.photoNotes || null,
     toolCall: resolvedTool,
     toolCalls: resolvedTools,
     completedToolCalls: [],

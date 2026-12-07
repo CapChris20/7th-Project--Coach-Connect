@@ -603,10 +603,10 @@ export function getFoodSearchHint() {
  * @param {number} [maxResults]
  * @returns {Promise<object[]>}
  */
-export async function searchFoods(query, maxResults = 20) {
+export async function searchFoods(query, maxResults = 20, options = {}) {
   try {
     if (__DEV__) console.log('🍔 Starting unified food search for:', query);
-    const results = await foodSearchApi.searchFoods(query, maxResults);
+    const results = await foodSearchApi.searchFoods(query, maxResults, options);
     if (__DEV__) console.log(`🍔 Unified search returned ${results.length} results`);
     return results;
   } catch (error) {
@@ -978,7 +978,27 @@ function totalsFromFood(food, servingQuantity) {
     potassium: safeNumberOrZero(food.potassium)
   };
 }
+function resolveConsistentServingLabel(food, totals) {
+  const grams = Math.round(safeNumberOrZero(totals?.servingGrams));
+  const rawLabel = String(food?.serving_label || food?.servingLabel || '').trim();
+  const unitLower = String(food?.servingUnit || food?.serving_unit || '').toLowerCase();
+  const weightUnit = unitLower === 'ml' ? 'ml' : 'g';
+  const weightLabel = grams > 0 ? `${grams} ${weightUnit}` : '1 serving';
+
+  if (!rawLabel || /^(1\s+)?serving$/i.test(rawLabel)) {
+    return weightLabel;
+  }
+  const singleEggMismatch = /^1\s+(?:large|medium|small|extra\s+large\s+)?egg$/i.test(rawLabel)
+    && grams >= 90
+    && safeNumberOrZero(totals?.calories) > 130;
+  if (singleEggMismatch) {
+    return weightLabel;
+  }
+  return rawLabel;
+}
+
 function buildFoodLogPayload(userId, log, food, servingQuantity, totals) {
+  const consistentServingLabel = resolveConsistentServingLabel(food, totals);
   return {
     user_id: userId,
     date: toDateKey(log.date || new Date()),
@@ -987,6 +1007,7 @@ function buildFoodLogPayload(userId, log, food, servingQuantity, totals) {
     brand: food.brand || '',
     serving_size: Math.round(safeNumberOrZero(servingQuantity) * 100) / 100,
     serving_grams: Math.round(safeNumberOrZero(totals.servingGrams)),
+    serving_label: consistentServingLabel,
     calories: Math.round(safeNumberOrZero(totals.calories)),
     protein: Math.round(safeNumberOrZero(totals.protein) * 10) / 10,
     carbs: Math.round(safeNumberOrZero(totals.carbs) * 10) / 10,

@@ -24,6 +24,8 @@ const TENTHS = 10;
 const LABEL_SERVING_FACTOR = 1;
 
 const FRACTION_INPUT_PATTERN = /^(\d+)\s*\/\s*(\d+)$/;
+const MEASURING_UNIT_PATTERN = /^(g|gram|grams|ml|milliliter|milliliters|oz|fl\.?\s*oz|fluid\s*ounces?)$/i;
+const DEFAULT_SERVING_UNIT_WORD = 'serving';
 
 // ===== HELPER FUNCTIONS =====
 // PLUMBING — skip unless debugging gram clamps / kcal caps.
@@ -93,6 +95,8 @@ module.exports = {
   scaleNutritionByServings,
   totalGramsFromServing,
   parseServingQtyInput,
+  normalizeServingUnitWord,
+  formatServingSizeDisplayLine,
 };
 
 // ===== MAIN FUNCTION =====
@@ -293,4 +297,28 @@ function parseServingQtyInput(value) {
   const numericValue = Number(trimmed);
   if (!Number.isFinite(numericValue)) return null;
   return numericValue;
+}
+
+/**
+ * Replace raw measuring units (g/grams/ml/oz) with "serving" for UI labels like "1 serving • 242 g".
+ * @param {string|null|undefined} rawUnit
+ * @returns {string}
+ */
+function normalizeServingUnitWord(rawUnit) {
+  const trimmed = String(rawUnit || '').trim();
+  if (!trimmed) return DEFAULT_SERVING_UNIT_WORD;
+  if (MEASURING_UNIT_PATTERN.test(trimmed)) return DEFAULT_SERVING_UNIT_WORD;
+  return trimmed;
+}
+
+/**
+ * Format the SERVING SIZE card line (e.g. "1 serving • 242 g").
+ * @param {string|null|undefined} servingUnit
+ * @param {number} servingGrams
+ * @returns {string}
+ */
+function formatServingSizeDisplayLine(servingUnit, servingGrams) {
+  const unitWord = normalizeServingUnitWord(servingUnit);
+  const roundedGrams = Math.round(numericOrZero(servingGrams));
+  return `1 ${unitWord} • ${roundedGrams} g`;
 }

@@ -117,18 +117,35 @@ function sumCaloriesAcrossMealRows(logRows) {
  * @param {object} logRow
  * @returns {object}
  */
-function foodCardShapeFromLogRow(logRow) {
+export function foodCardShapeFromLogRow(logRow) {
+  const savedMetadata = logRow.metadata || {};
+  const calories =
+    logRow.calories != null ? Number(logRow.calories) : Number(savedMetadata.calories) || 0;
+  const protein =
+    logRow.protein != null ? Number(logRow.protein) : Number(savedMetadata.protein) || 0;
+  const carbs =
+    logRow.carbs != null ? Number(logRow.carbs) : Number(savedMetadata.carbs) || 0;
+  const fat = logRow.fat != null ? Number(logRow.fat) : Number(savedMetadata.fat) || 0;
+  const servingSize = Number(logRow.serving_size) || DEFAULT_SERVING_SIZE;
+  const servingDescription =
+    logRow.serving_label || savedMetadata.serving_label || null;
+
   return {
-    name: logRow.food_name || logRow.metadata?.name,
-    calories: Number(logRow.calories) || Number(logRow.metadata?.calories) || 0,
-    protein: Number(logRow.protein) || Number(logRow.metadata?.protein) || 0,
-    carbs: Number(logRow.carbs) || Number(logRow.metadata?.carbs) || 0,
-    fat: Number(logRow.fat) || Number(logRow.metadata?.fat) || 0,
-    servingSize: Number(logRow.serving_size) || DEFAULT_SERVING_SIZE,
-    serving_description: logRow.serving_label || logRow.metadata?.serving_label || null,
-    serving_unit: logRow.metadata?.servingUnit || logRow.serving_unit,
-    brand_name: logRow.brand_name || logRow.metadata?.brand,
-    ...logRow.metadata,
+    ...savedMetadata,
+    name: logRow.food_name || savedMetadata.name,
+    food_name: logRow.food_name || savedMetadata.food_name || savedMetadata.name,
+    calories,
+    protein,
+    carbs,
+    fat,
+    servingSize,
+    serving_size: servingSize,
+    serving_grams:
+      logRow.serving_grams != null ? Number(logRow.serving_grams) : savedMetadata.serving_grams,
+    serving_description: servingDescription,
+    serving_label: servingDescription,
+    serving_unit: logRow.serving_unit || savedMetadata.servingUnit,
+    brand_name: logRow.brand_name || savedMetadata.brand,
   };
 }
 

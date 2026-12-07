@@ -29,7 +29,7 @@ import { borderRadius, nb, spacing } from '../../look-and-feel/colorPalette';
 // ===== NAMED CONSTANTS =====
 
 // Manipulate here: debounce / auto-search thresholds
-const SEARCH_DEBOUNCE_MS = 550;
+const SEARCH_DEBOUNCE_MS = 300;
 const MIN_CHARS_AUTO_SEARCH = 2;
 const RECENT_FOODS_LIMIT = 15;
 const SEARCH_RESULT_LIMIT = 20;
@@ -131,6 +131,7 @@ function nameFromApiItem(item) {
 function explicitBrandFromItem(item) {
   if (item.brand) return item.brand;
   if (item.brand_name) return item.brand_name;
+  if (item.brands) return item.brands;
   if (item.brand_owner) return item.brand_owner;
   if (item.brandOwner) return item.brandOwner;
   return '';
@@ -849,7 +850,13 @@ function FoodSearchScreen({
 
   // vocab: searchRaceId = increments per typed search so a slow older response cannot overwrite newer results
   const searchRaceIdRef = useRef(0);
+  const activeSearchControllerRef = useRef(null);
   const handleSearch = useCallback(async searchQuery => {
+    if (activeSearchControllerRef.current) {
+      activeSearchControllerRef.current.abort();
+      activeSearchControllerRef.current = null;
+    }
+
     // 1. Empty query clears results and cancels in-flight work.
     if (!searchQuery.trim()) {
       searchRaceIdRef.current += 1;
@@ -859,19 +866,28 @@ function FoodSearchScreen({
       return;
     }
 
-    // 2. Stamp a race id so slower responses cannot overwrite newer keystrokes.
+    // 2. Stamp a race id + AbortController so slower responses cannot overwrite newer keystrokes.
     const raceId = searchRaceIdRef.current + 1;
     searchRaceIdRef.current = raceId;
+    const controller = new AbortController();
+    activeSearchControllerRef.current = controller;
     setLoading(true);
     setSearchError(null);
     setEmptyHint(null);
     setHasSearched(true);
     setBrowseTab(BROWSE_TAB_RESULTS);
     try {
-      // 3. Fetch, then drop junk web titles and normalize for the confirm sheet.
-      const rawHits = await searchFoods(searchQuery, SEARCH_RESULT_LIMIT);
-      if (raceId !== searchRaceIdRef.current) return;
+      // 3. Fetch fast results first, then accept a second update if consensus arrives for the same query.
       const trimmedQuery = searchQuery.trim();
+      const rawHits = await searchFoods(searchQuery, SEARCH_RESULT_LIMIT, {
+        signal: controller.signal,
+        onConsensusUpdate: (lateRawHits) => {
+          if (raceId !== searchRaceIdRef.current) return;
+          const cleanedLateHits = normalizeSearchHits(lateRawHits, trimmedQuery);
+          setResults(cleanedLateHits);
+        },
+      });
+      if (raceId !== searchRaceIdRef.current) return;
       const cleanedHits = normalizeSearchHits(rawHits, trimmedQuery);
       if (__DEV__) {
         console.log('[FoodSearch]', {
@@ -886,6 +902,7 @@ function FoodSearchScreen({
       setEmptyHint(getFoodSearchHint());
     } catch (err) {
       if (raceId !== searchRaceIdRef.current) return;
+      if (controller.signal.aborted) return;
       console.error('Food search error:', err);
       setSearchError('Search failed. Make sure the server is running.');
       setResults([]);

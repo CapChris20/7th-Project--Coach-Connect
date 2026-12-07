@@ -6,7 +6,16 @@
 // Manipulate here: overlay opacity, maxHeight 80%, handle bar 40×4
 
 import React from 'react';
-import { View, Text, Modal, StyleSheet, Pressable, ScrollView } from 'react-native';
+import {
+  View,
+  Text,
+  Modal,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 
 import { LinearGradient } from 'expo-linear-gradient';
 import { borderRadius, nb, gradients, spacing } from './colorPalette';
@@ -63,7 +72,7 @@ function SheetTitleHeader({ title, inkColor }) {
  */
 function SheetScrollBody({ children, extraContentStyle }) {
   return (
-    <ScrollView style={styles.content}>
+    <ScrollView style={styles.content} keyboardShouldPersistTaps="handled">
       <View style={extraContentStyle}>{children}</View>
     </ScrollView>
   );
@@ -183,9 +192,11 @@ export default function NbSheet({
     sheetInnerStack,
   });
 
-  // 4. Modal: dimmed backdrop (tap closes) + sheet anchored to the bottom.
+  // 4. Modal: dimmed backdrop (tap closes) + sheet anchored to the bottom above the keyboard.
   // vocab: Modal transparent + animationType slide = OS sheet slide from bottom
   // vocab: onRequestClose = Android hardware back button
+  const keyboardBehavior = Platform.OS === 'ios' ? 'padding' : undefined;
+
   return (
     <Modal
       visible={visible}
@@ -193,10 +204,10 @@ export default function NbSheet({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={keyboardBehavior}>
         <Pressable style={styles.backdrop} onPress={onClose} />
         {paintedSheet}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -27,7 +27,7 @@ const SOURCE_DISPLAY_NAMES = {
   usdaFdc: 'USDA FoodData Central',
 };
 
-const SCRAPE_TIMEOUT_MS = 5000;
+const SCRAPE_TIMEOUT_MS = 2500;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const USER_AGENT =

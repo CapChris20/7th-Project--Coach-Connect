@@ -136,21 +136,38 @@ function brandFromFirstWord(words) {
  * @param {string} brand
  * @returns {string}
  */
+function brandMatchesFoodName(foodName, brandLabel) {
+  const cleanFood = stripTrademarkSymbols(String(foodName || '')).toLowerCase();
+  const cleanBrand = stripTrademarkSymbols(String(brandLabel || '')).toLowerCase();
+  if (!cleanFood || !cleanBrand) return false;
+  return cleanFood === cleanBrand;
+}
+
 function resolveFoodBrandLabel(foodName, brand) {
   // 1. Normalize what the API gave us; bail to title inference when empty or a search-provider label.
-  const cleanedBrand = normalizeBrandLabel(brand);
+  const cleanedBrand = parseMultiBrandField(brand);
   if (!cleanedBrand || isSearchSourceLabel(cleanedBrand)) {
-    return inferBrandFromFoodName(foodName);
+    const inferred = inferBrandFromFoodName(foodName);
+    return brandMatchesFoodName(foodName, inferred) ? '' : inferred;
   }
 
-  // 2. Real consumer brand — use it unless it is only a parent company.
+  // 2. Never return a brand that equals the food name.
+  if (brandMatchesFoodName(foodName, cleanedBrand)) {
+    return '';
+  }
+
+  // 3. Real consumer brand — use it unless it is only a parent company.
   if (!MANUFACTURER_PARENT_PATTERN.test(cleanedBrand)) {
     return cleanedBrand;
   }
 
-  // 3. Parent company listed — prefer a consumer brand scraped from the product title.
+  // 4. Parent company listed — prefer a consumer brand scraped from the product title.
   const inferredFromTitle = inferBrandFromFoodName(foodName);
-  if (inferredFromTitle && !MANUFACTURER_PARENT_PATTERN.test(inferredFromTitle)) {
+  if (
+    inferredFromTitle &&
+    !MANUFACTURER_PARENT_PATTERN.test(inferredFromTitle) &&
+    !brandMatchesFoodName(foodName, inferredFromTitle)
+  ) {
     return inferredFromTitle;
   }
   return cleanedBrand;
@@ -172,21 +189,36 @@ function resolveBarcodeBrand(foodName, explicitBrand) {
  * @param {string} foodName
  * @returns {string}
  */
+/**
+ * Infer a brand from the product title ONLY when it matches a known brand/restaurant list
+ * or possessive/parent-company pattern. Never guess generic capitalized words as a brand.
+ * @param {string} foodName
+ * @returns {string}
+ */
 function inferBrandFromFoodName(foodName) {
   const nameWithoutStore = stripRetailerSuffix(foodName);
   if (!nameWithoutStore || isSearchSourceLabel(nameWithoutStore)) return '';
   const consumerBrand = findKnownConsumerBrandInText(nameWithoutStore);
-  if (consumerBrand) return consumerBrand;
-  const possessiveMatch = nameWithoutStore.match(POSSESSIVE_BRAND_PATTERN);
-  if (possessiveMatch) return titleCaseBrandLabel(possessiveMatch[1].trim());
+  if (consumerBrand && !brandMatchesFoodName(nameWithoutStore, consumerBrand)) {
+    return consumerBrand;
+  }
   const restaurantMatch = nameWithoutStore.match(RESTAURANT_TWO_WORD_PATTERN);
-  if (restaurantMatch) return restaurantMatch[1];
+  if (restaurantMatch && !brandMatchesFoodName(nameWithoutStore, restaurantMatch[1])) {
+    return restaurantMatch[1];
+  }
+  const possessiveMatch = nameWithoutStore.match(POSSESSIVE_BRAND_PATTERN);
+  if (possessiveMatch) {
+    const possessiveBrand = titleCaseBrandLabel(possessiveMatch[1].trim());
+    if (!brandMatchesFoodName(nameWithoutStore, possessiveBrand)) {
+      return possessiveBrand;
+    }
+  }
   const words = nameWithoutStore.split(/\s+/).filter(Boolean);
   const afterParent = brandAfterParentCompanyPrefix(words);
-  if (afterParent) return afterParent;
-  const twoCapitals = brandFromTwoCapitalWords(words);
-  if (twoCapitals) return twoCapitals;
-  return brandFromFirstWord(words);
+  if (afterParent && !brandMatchesFoodName(nameWithoutStore, afterParent)) {
+    return afterParent;
+  }
+  return '';
 }
 
 /**

@@ -211,11 +211,15 @@ function readableFoodTitle({
     displayName = formatUserQueryAsFoodName(userQuery) || FALLBACK_FOOD_NAME;
   }
 
-  // 5. Fill in brand when the row did not carry one.
+  // 5. Fill in brand when the row did not carry one, never equal to the food name.
   const resolvedBrand = explicitBrand || resolveFoodBrandLabel(displayName, '');
+  let finalBrand = normalizeBrandLabel(resolvedBrand);
+  if (finalBrand.toLowerCase() === displayName.toLowerCase()) {
+    finalBrand = '';
+  }
   return {
     name: displayName,
-    brand: normalizeBrandLabel(resolvedBrand),
+    brand: finalBrand,
   };
 }
 
@@ -232,7 +236,7 @@ function normalizeFoodRecordForStorage(food, userQuery = '') {
   // 1. Run the same title pass the search UI uses.
   const { name, brand } = readableFoodTitle({
     name: food.name || food.food_name,
-    brand: food.brand || food.brand_name,
+    brand: food.brand || food.brand_name || food.brands,
     // vocab/symbol: ?. = only read .source when metadata exists
     source: food.source || food.metadata?.source,
     userQuery,

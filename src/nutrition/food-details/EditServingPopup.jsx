@@ -17,7 +17,7 @@ const DEFAULT_QUANTITY_LABEL = 'QUANTITY (SERVINGS)';
 const DEFAULT_AMOUNT_LABEL = 'SERVING SIZE (G PER SERVING)';
 const UNIT_FIELD_LABEL = 'SERVING UNIT';
 const CANCEL_BUTTON_LABEL = 'Cancel';
-const SAVE_BUTTON_LABEL = 'Done editing nutrition';
+const SAVE_BUTTON_LABEL = 'Save';
 const HINT_WITHOUT_FOOD = 'Use this when the package says something different.';
 const DEFAULT_KEYBOARD = 'decimal-pad';
 const UNIT_KEYBOARD = 'default';
@@ -113,6 +113,7 @@ export default function EditServingPopup({
   onAmountChange,
   quantityPlaceholder,
   amountPlaceholder,
+  errorMessage,
   onCancel,
   onSave,
   unitValue,
@@ -126,7 +127,7 @@ export default function EditServingPopup({
   const parentHandlesUnit = typeof onUnitChange === 'function';
   const unitFieldValue = unitValue || '';
 
-  // 3. Name the optional unit field element before JSX (no nested ternary in the tree).
+  // 3. Name the optional unit field and error banner before JSX (no nested ternary in the tree).
   let unitFieldElement = null;
   if (parentHandlesUnit) {
     unitFieldElement = (
@@ -140,7 +141,14 @@ export default function EditServingPopup({
     );
   }
 
-  // 4. Sheet: hint → serving size → quantity → optional unit → Cancel / Done.
+  let errorElement = null;
+  if (errorMessage) {
+    errorElement = (
+      <Text style={[styles.errorText, { color: colors.error }]}>{errorMessage}</Text>
+    );
+  }
+
+  // 4. Sheet: hint → serving size → quantity → optional unit → inline error → Cancel / Save.
   return (
     <NbSheet visible={visible} onClose={onCancel} title={SHEET_TITLE}>
       <EditServingHint foodName={foodName} mutedColor={colors.nbMuted} />
@@ -160,6 +168,7 @@ export default function EditServingPopup({
         colors={colors}
       />
       {unitFieldElement}
+      {errorElement}
 
       <CancelAndDoneRow onCancel={onCancel} onSave={onSave} />
     </NbSheet>
@@ -170,6 +179,7 @@ export default function EditServingPopup({
 
 const styles = StyleSheet.create({
   hint: { fontSize: 13, lineHeight: 18, marginBottom: 14 },
+  errorText: { fontSize: 13, fontWeight: '700', lineHeight: 18, marginTop: 4 },
   label: { fontSize: 12, fontWeight: '900', letterSpacing: 1.1, marginBottom: 6 },
   input: {
     borderWidth: nb.borderWidth,

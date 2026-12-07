@@ -36,6 +36,8 @@ const EVENING_START_HOUR = 17;
 const NIGHT_START_HOUR = 23;
 
 const MAX_HISTORY_WEB_SOURCES = 12;
+const MAX_FOLLOWUP_PHOTO_TURNS = 6;
+const MAX_FOLLOWUP_PHOTOS = 4;
 const COACH_PATH = '/api/ai-coach';
 const COACH_WEB_SEARCH_PATH = '/api/ai-coach/web-search';
 const RESET_USAGE_PATH = '/api/ai-coach/reset-usage';
@@ -126,15 +128,33 @@ export async function sendCoachMessage({
       hour,
     );
 
-    // 2. Prior turns, then photos. Unreadable photos stop here so we do not POST an empty vision body.
+    // 2. Prior turns, then current + recent photos (up to 4 from the last ~6 turns).
+    // Unreadable current-turn photos stop here; missing historical local files are skipped.
     const history = conversationHistoryForApi(messages);
     const trimmedMessage = String(userMessage || '').trim();
-    const imageAttachments = await preparePhotosToSendForApi(attachments);
-    const hasImages = imageAttachments.length > 0;
+    const currentPreparedPhotos = await preparePhotosToSendForApi(attachments);
     const callerPassedAttachments = (attachments || []).length > 0;
-    if (callerPassedAttachments && !hasImages) {
+    if (callerPassedAttachments && currentPreparedPhotos.length === 0) {
       return unreadPhotoFailureResult();
     }
+
+    const recentHistoryAttachments = collectRecentImageAttachments(
+      messages,
+      attachments,
+      MAX_FOLLOWUP_PHOTO_TURNS,
+      MAX_FOLLOWUP_PHOTOS,
+    );
+    const historicalOnly = recentHistoryAttachments.slice(
+      (attachments || []).length,
+    );
+    const historicalPreparedPhotos = historicalOnly.length
+      ? await preparePhotosToSendForApi(historicalOnly)
+      : [];
+    const imageAttachments = [
+      ...currentPreparedPhotos,
+      ...historicalPreparedPhotos,
+    ].slice(0, MAX_FOLLOWUP_PHOTOS);
+    const hasImages = imageAttachments.length > 0;
 
     let effectiveMessage = trimmedMessage;
     if (!effectiveMessage && hasImages) {
@@ -423,7 +443,59 @@ function historyMessageFromChatTurn(message) {
     historyTurn.searchedWeb = true;
   }
 
+  if (role === 'assistant' && typeof message.photoNotes === 'string' && message.photoNotes.trim()) {
+    const noteText = message.photoNotes.trim();
+    historyTurn.photoNotes = noteText;
+    historyTurn.content = `${content}\n\n[Photo context: ${noteText}]`.trim();
+  }
+
   return historyTurn;
+}
+
+/**
+ * Collect up to maxImages image attachments from the current turn + last maxTurns messages.
+ * Exported for Jest testing.
+ */
+export function collectRecentImageAttachments(
+  messages = [],
+  currentAttachments = [],
+  maxTurns = MAX_FOLLOWUP_PHOTO_TURNS,
+  maxImages = MAX_FOLLOWUP_PHOTOS,
+) {
+  const collected = [];
+  const seenKeys = new Set();
+
+  const addIfImage = (attachment) => {
+    if (!attachment || attachment.type !== 'image') return;
+    if (collected.length >= maxImages) return;
+    const dedupeKey =
+      attachment.id ||
+      attachment.preview ||
+      attachment.uri ||
+      attachment.dataUrl ||
+      attachment.name;
+    if (dedupeKey && seenKeys.has(dedupeKey)) return;
+    if (dedupeKey) seenKeys.add(dedupeKey);
+    collected.push(attachment);
+  };
+
+  for (let i = 0; i < (currentAttachments || []).length; i += 1) {
+    addIfImage(currentAttachments[i]);
+  }
+
+  const list = Array.isArray(messages) ? messages : [];
+  const startIndex = Math.max(0, list.length - maxTurns);
+  for (let msgIdx = list.length - 1; msgIdx >= startIndex; msgIdx -= 1) {
+    if (collected.length >= maxImages) break;
+    const turnAttachments = list[msgIdx]?.attachments;
+    if (!Array.isArray(turnAttachments)) continue;
+    for (let attIdx = 0; attIdx < turnAttachments.length; attIdx += 1) {
+      addIfImage(turnAttachments[attIdx]);
+      if (collected.length >= maxImages) break;
+    }
+  }
+
+  return collected;
 }
 
 function trimmedContentOrEmpty(content) {
@@ -433,7 +505,7 @@ function trimmedContentOrEmpty(content) {
   return content.trim();
 }
 
-function conversationHistoryForApi(messages) {
+export function conversationHistoryForApi(messages) {
   const history = [];
   const messageList = messages || [];
   for (let messageIndex = 0; messageIndex < messageList.length; messageIndex += 1) {
@@ -594,6 +666,7 @@ function coachReplyFromServerData(data) {
     source: data.source,
     usedWeeklyContext: data.usedWeeklyContext,
     analyzedImages,
+    photoNotes: data.photoNotes || null,
     searchedWeb: data.searchedWeb === true,
     webProvider: data.webProvider || null,
     route: data.route || null,

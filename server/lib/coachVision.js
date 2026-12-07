@@ -13,9 +13,17 @@
 const axios = require('axios');
 const logger = require('./logger');
 
-// Manipulate here: matches the app, which sends up to 3 photos per message (preparePhotosToSend.js).
-const MAX_IMAGES = 3;
+// Manipulate here: cap at 4 images so follow-up turns stay under the request size limit.
+const MAX_IMAGES = 4;
 const MAX_DATA_URL_CHARS = 5_500_000;
+const MAX_PHOTO_NOTES_CHARS = 600;
+
+function buildPhotoNotesFromAnalysis(visualText) {
+  const cleaned = String(visualText || '').trim();
+  if (!cleaned) return null;
+  if (cleaned.length <= MAX_PHOTO_NOTES_CHARS) return cleaned;
+  return `${cleaned.slice(0, MAX_PHOTO_NOTES_CHARS - 1)}…`;
+}
 
 const VISION_SYSTEM_ADDENDUM = `
 PHOTO ANALYSIS (this turn):
@@ -698,7 +706,12 @@ async function runCoachVisionTurn({
         const outputTokens = Math.ceil(String(polished.text).length / 4);
         await logAPIUsage('deepseek', targetUid || null, inputTokens, outputTokens, 'vision');
       }
-      return { ...polished, source: vl.source || 'gemini-vision', model: vl.model };
+      return {
+        ...polished,
+        source: vl.source || 'gemini-vision',
+        model: vl.model,
+        photoNotes: buildPhotoNotesFromAnalysis(vl.text),
+      };
     }
 
     if (primaryErr) {
@@ -729,7 +742,10 @@ async function runCoachVisionTurn({
         const outputTokens = Math.ceil(String(polished.text).length / 4);
         await logAPIUsage('deepseek', targetUid || null, inputTokens, outputTokens, 'vision');
       }
-      return polished;
+      return {
+        ...polished,
+        photoNotes: buildPhotoNotesFromAnalysis(vl.text),
+      };
     } catch (e) {
       logger.warn('DeepSeek-VL2 via Replicate failed:', e?.message || e);
       lastErr = e;

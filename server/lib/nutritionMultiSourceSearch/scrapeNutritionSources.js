@@ -51,6 +51,12 @@ async function runScraperSafe(sourceKey, scraperFn, query, timeoutMs, siteLog) {
   }
 }
 
+function waitForScrapeBudget(budgetMs) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, budgetMs);
+  });
+}
+
 async function scrapeAllNutritionSources(opts = {}) {
   const {
     foodName,
@@ -62,16 +68,19 @@ async function scrapeAllNutritionSources(opts = {}) {
   const query = buildSearchQuery(foodName, restaurant);
   const siteLog = [];
   const keys = sourceKeysForQuery(query, scrapers);
+  const rawResults = {};
 
-  const entries = await Promise.all(
-    keys.map(async (key) => {
-      const scraperFn = scrapers[key];
-      const result = await runScraperSafe(key, scraperFn, query, timeoutMs, siteLog);
-      return [key, result];
-    }),
-  );
+  const scraperPromises = keys.map(async (key) => {
+    const scraperFn = scrapers[key];
+    const result = await runScraperSafe(key, scraperFn, query, timeoutMs, siteLog);
+    rawResults[key] = result;
+  });
 
-  const rawResults = Object.fromEntries(entries);
+  await Promise.race([
+    Promise.all(scraperPromises),
+    waitForScrapeBudget(timeoutMs),
+  ]);
+
   const sourcesWithData = Object.entries(rawResults)
     .filter(([, v]) => v != null)
     .map(([k]) => SOURCE_DISPLAY_NAMES[k] || k);

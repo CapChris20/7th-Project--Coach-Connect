@@ -456,6 +456,7 @@ async function handleAICoachRequest(req, res, { forceWebSearch = false } = {}) {
         reply,
         toolCalls,
         source: response.source || 'vision',
+        photoNotes: response.photoNotes || null,
         searchedWeb: false,
         webProvider: null,
         route: 'vision',

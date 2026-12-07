@@ -28,6 +28,7 @@ const {
   EXPECTED_PRODUCT_ID,
   verifyApplePurchaseToken,
   verifyAppleRestoredPurchases,
+  buildSubscriptionFromTransaction,
 } = require('../server/lib/appleSubscriptionVerify');
 
 const LIVE = process.argv.includes('--live');
@@ -97,7 +98,7 @@ function checkDevBuildWiring(tally) {
 
   includesAll(
     readText('src/trainer-pro-plan/ProPlanPurchases.jsx'),
-    ['useIAP', 'fetchProducts', 'requestPurchase', PRODUCT_ID, 'verifyAppleSubscriptionOnServer'],
+    ['useIAP', 'fetchProducts', 'requestPurchase', 'TRAINER_SUBSCRIPTION_PRODUCT_IDS', 'verifyAppleSubscriptionOnServer'],
     'SubscriptionProviderIap StoreKit flow',
     tally,
   );
@@ -124,61 +125,55 @@ function checkDevBuildWiring(tally) {
   );
 }
 
-function checkServerVerification(tally) {
+async function checkServerVerification(tally) {
   console.log('\n── Apple JWS verification (local) ──');
 
   const now = Date.now();
-  const trialJws = makeJws({
+  const trialTx = {
     productId: PRODUCT_ID,
     bundleId: BUNDLE_ID,
     transactionId: `iap-test-${now}`,
     originalTransactionId: `iap-test-${now}`,
-    purchaseDate: now,
-    expiresDate: now + 3 * 24 * 60 * 60 * 1000,
+    purchaseDateMs: now,
+    expiresDateMs: now + 3 * 24 * 60 * 60 * 1000,
     offerType: 1,
     environment: 'Sandbox',
-  });
+  };
+  const trialSub = buildSubscriptionFromTransaction(trialTx);
+  tally.assert('trial transaction → free_trial', trialSub.status === 'free_trial', trialSub.status);
+  tally.assert('trial platform ios', trialSub.platform === 'ios');
 
-  try {
-    const { subscription } = verifyApplePurchaseToken(trialJws, { productId: PRODUCT_ID });
-    tally.assert('trial JWS → free_trial', subscription.status === 'free_trial', subscription.status);
-    tally.assert('trial platform ios', subscription.platform === 'ios');
-  } catch (e) {
-    tally.fail('trial JWS verify', e?.message || String(e));
-  }
-
-  const activeJws = makeJws({
+  const activeTx = {
     productId: PRODUCT_ID,
     bundleId: BUNDLE_ID,
     transactionId: `iap-active-${now}`,
     originalTransactionId: `iap-active-${now}`,
-    purchaseDate: now,
-    expiresDate: now + 30 * 24 * 60 * 60 * 1000,
+    purchaseDateMs: now,
+    expiresDateMs: now + 30 * 24 * 60 * 60 * 1000,
     environment: 'Sandbox',
+  };
+  const activeSub = buildSubscriptionFromTransaction(activeTx);
+  tally.assert('paid transaction → active', activeSub.status === 'active', activeSub.status);
+
+  const forgedJws = makeJws({
+    ...activeTx,
+    purchaseDate: activeTx.purchaseDateMs,
+    expiresDate: activeTx.expiresDateMs,
   });
-
   try {
-    const { subscription } = verifyApplePurchaseToken(activeJws);
-    tally.assert('paid JWS → active', subscription.status === 'active', subscription.status);
+    await verifyApplePurchaseToken(forgedJws);
+    tally.fail('forged/unsigned JWS rejected');
   } catch (e) {
-    tally.fail('paid JWS verify', e?.message || String(e));
+    tally.assert('forged/unsigned JWS rejected', e?.code === 'verification_failed', e?.code);
   }
 
   try {
-    verifyApplePurchaseToken(makeJws({ productId: 'wrong.product', bundleId: BUNDLE_ID, expiresDate: now + 1e6 }));
-    tally.fail('wrong product id rejected');
-  } catch (e) {
-    tally.assert('wrong product id rejected', e?.code === 'verification_failed', e?.code);
-  }
-
-  try {
-    const restored = verifyAppleRestoredPurchases([
-      { purchaseToken: trialJws, productId: PRODUCT_ID },
-      { purchaseToken: activeJws, productId: PRODUCT_ID },
+    await verifyAppleRestoredPurchases([
+      { purchaseToken: forgedJws, productId: PRODUCT_ID },
     ]);
-    tally.assert('restore picks latest active', restored.status === 'active', restored.status);
+    tally.fail('restore ignores forged tokens');
   } catch (e) {
-    tally.fail('restore merge', e?.message || String(e));
+    tally.assert('restore ignores forged tokens', e?.code === 'not_found', e?.code);
   }
 }
 
@@ -368,7 +363,7 @@ async function main() {
   console.log(`  mode: ${LIVE ? 'live (authenticated API)' : 'automated only'}`);
 
   checkDevBuildWiring(tally);
-  checkServerVerification(tally);
+  await checkServerVerification(tally);
   await checkApiRoutes(tally);
 
   if (LIVE) {

@@ -50,13 +50,10 @@ const SETTINGS_FALLBACK_CARBS = 200;
 const SETTINGS_FALLBACK_FAT = 65;
 // Manipulate here: how many frequent-food names to preload for search suggestions.
 const TOP_FOOD_NAMES_LIMIT = 3;
+import { computeEditedFoodPatch } from './editServingMath';
+export { computeEditedFoodPatch };
 const DEFAULT_SERVING_GRAMS = 100;
 const MACRO_ROUND_TENTHS = 10;
-const OZ_TO_GRAMS = 28.3495;
-const GRAMS_TO_OZ = 1 / OZ_TO_GRAMS;
-const ML_TO_FL_OZ = 1 / 29.5735;
-const MAX_EDIT_RATIO = 10;
-const MIN_EDIT_RATIO = 0.01;
 const MEAL_TYPE_NAMES = ['breakfast', 'lunch', 'dinner', 'snacks'];
 const flexScrollHost = { flex: 1, minHeight: 0 };
 
@@ -222,14 +219,15 @@ function servingUnitIsMilliliters(logRow) {
   return unitText === 'ml';
 }
 
-function gramsOrMlToDisplayOz(gramsOrMl, unitIsMilliliters) {
-  const conversion = unitIsMilliliters ? ML_TO_FL_OZ : GRAMS_TO_OZ;
-  return (gramsOrMl * conversion).toFixed(1);
+function formatGramsForDisplay(gramsOrMl) {
+  const numericAmount = Number(gramsOrMl) || 0;
+  if (numericAmount <= 0) return '';
+  return String(roundTenths(numericAmount));
 }
 
 function amountLabelForEditingLog(editingLog) {
-  if (servingUnitIsMilliliters(editingLog)) return 'Amount (fl oz)';
-  return 'Amount (oz)';
+  if (servingUnitIsMilliliters(editingLog)) return 'Serving size (ml)';
+  return 'Serving size (g)';
 }
 
 function quantityPlaceholderForEditingLog(editingLog) {
@@ -240,8 +238,7 @@ function quantityPlaceholderForEditingLog(editingLog) {
 
 function amountPlaceholderForEditingLog(editingLog) {
   if (!editingLog) return '';
-  const gramsOrMl = Number(editingLog.serving_grams) || 0;
-  return gramsOrMlToDisplayOz(gramsOrMl, servingUnitIsMilliliters(editingLog));
+  return formatGramsForDisplay(editingLog.serving_grams);
 }
 
 /**
@@ -371,6 +368,7 @@ export const DailyLogContent = ({
   const [leastFavoriteFoods, setLeastFavoriteFoods] = useState([]);
   const [viewDate, setViewDate] = useState(getClientDateKey());
   const [datesWithLogs, setDatesWithLogs] = useState([]);
+  const [editError, setEditError] = useState('');
   const pendingLogs = useRef(new Set());
   const { isDark } = useTheme();
 
@@ -682,86 +680,79 @@ export const DailyLogContent = ({
     }
   };
 
-  /** Open edit-serving popup with oz + quantity prefilled from the log row. */
+  /** Open edit-serving popup with grams + quantity prefilled from the log row. */
   const handleEditLog = (log) => {
-    // 1. Remember which row we are editing.
+    // 1. Remember which row we are editing and clear any stale error.
     setEditingLog(log);
+    setEditError('');
 
-    // 2. Prefill amount in oz (or fl oz when the unit was ml).
+    // 2. Prefill amount directly in grams (or ml).
     const gramsOrMl = Number(log.serving_grams) || 0;
-    const unitIsMilliliters = servingUnitIsMilliliters(log);
-    const displayOz = gramsOrMlToDisplayOz(gramsOrMl, unitIsMilliliters);
-    setEditAmountValue(displayOz);
+    setEditAmountValue(formatGramsForDisplay(gramsOrMl));
 
     // 3. Prefill quantity (servings).
     const quantity = Number(log.serving_size) || 1;
     setEditQuantityValue(String(Math.round(quantity * 100) / 100));
   };
 
-  /** When quantity changes, keep the oz amount in sync with grams-per-serving. */
+  /** Clear inline error when the user edits the grams field. */
+  const handleAmountChange = (val) => {
+    setEditAmountValue(val);
+    if (editError) setEditError('');
+  };
+
+  /** When quantity changes, keep the grams amount in sync with grams-per-serving. */
   const handleQuantityChange = (val) => {
-    // 1. Always update the text field.
+    // 1. Always update the text field and clear any stale error.
     setEditQuantityValue(val);
+    if (editError) setEditError('');
     if (!editingLog) return;
 
     // 2. Ignore empty / invalid / non-positive quantity while typing.
     const newQuantity = parseFloat(val);
     if (isNaN(newQuantity) || newQuantity <= 0) return;
 
-    // 3. Scale grams from old qty → new qty, then show oz.
+    // 3. Scale grams from old qty → new qty directly in grams.
     const oldQuantity = Number(editingLog.serving_size) || 1;
-    const oldGrams = Number(editingLog.serving_grams) || 100;
+    const oldGrams = Number(editingLog.serving_grams) || DEFAULT_SERVING_GRAMS;
     const gramsPerServing = oldGrams / oldQuantity;
     const newGrams = newQuantity * gramsPerServing;
-    setEditAmountValue((newGrams * GRAMS_TO_OZ).toFixed(1));
+    setEditAmountValue(formatGramsForDisplay(newGrams));
   };
 
   /**
-   * Save edited serving: oz → grams, scale macros by ratio, refresh day.
-   * Flow: 1. parse oz  2. resolve qty  3. clamp ratio  4. updateFoodLog  5. refresh
+   * Save edited serving: grams → scale macros by ratio → updateFoodLog → refresh day.
+   * Flow: 1. validate grams  2. compute patch  3. updateFoodLog  4. refresh & close
    */
   const handleSaveEditAmount = async () => {
-    // 1. Need a row + a positive oz amount.
-    if (!editingLog || !editingLog.id) return;
-    const currentGrams = Number(editingLog.serving_grams) || 1;
-    const ozEntered = parseOptionalNumber(editAmountValue);
-    if (ozEntered == null || Number.isNaN(ozEntered) || ozEntered <= 0) return;
-
-    // 2. Resolve quantity — typed value if valid, else keep the old serving size.
-    const typedQuantity = parseOptionalNumber(editQuantityValue);
-    const typedQuantityIsValid =
-      typedQuantity != null && !Number.isNaN(typedQuantity) && typedQuantity > 0;
-    let finalQuantity = Number(editingLog.serving_size) || 1;
-    if (typedQuantityIsValid) {
-      finalQuantity = typedQuantity;
+    // 1. Need a row + a positive grams amount; show inline error instead of failing silently.
+    if (!editingLog || !editingLog.id) {
+      setEditError('Could not find this food entry. Please close and try again.');
+      return;
+    }
+    const gramsEntered = parseOptionalNumber(editAmountValue);
+    if (gramsEntered == null || Number.isNaN(gramsEntered) || gramsEntered <= 0) {
+      setEditError('Enter a valid amount greater than 0.');
+      return;
     }
 
-    // 3. Convert oz → grams and clamp the scale ratio so macros cannot explode.
-    const newAmountGrams = Math.round(ozEntered * OZ_TO_GRAMS);
-    const rawRatio = newAmountGrams / currentGrams;
-    const ratio = Math.min(MAX_EDIT_RATIO, Math.max(MIN_EDIT_RATIO, rawRatio));
+    // 2. Compute scaled macros and serving size in grams.
+    const typedQuantity = parseOptionalNumber(editQuantityValue);
+    const updatedFields = computeEditedFoodPatch(editingLog, gramsEntered, typedQuantity);
 
     try {
-      // 4. Patch the log row macros by the same ratio.
-      await updateFoodLog(editingLog.id, {
-        serving_grams: newAmountGrams,
-        serving_size: roundTenths(finalQuantity),
-        calories: roundTenths((Number(editingLog.calories) || 0) * ratio),
-        protein: roundTenths((Number(editingLog.protein) || 0) * ratio),
-        carbs: roundTenths((Number(editingLog.carbs) || 0) * ratio),
-        fat: roundTenths((Number(editingLog.fat) || 0) * ratio),
-        fiber: roundTenths((Number(editingLog.fiber) || 0) * ratio),
-        sugar: roundTenths((Number(editingLog.sugar) || 0) * ratio),
-        sodium: roundTenths((Number(editingLog.sodium) || 0) * ratio),
-      });
+      // 3. Patch the log row in Firestore.
+      await updateFoodLog(editingLog.id, updatedFields);
 
-      // 5. Refresh today's list and close the popup.
+      // 4. Refresh today's list and close the popup.
       const updated = await getFoodLogsForDate(uid, today);
       setLogs(updated);
       if (typeof onNutritionDataChanged === 'function') onNutritionDataChanged();
+      setEditError('');
       setEditingLog(null);
     } catch (err) {
       console.error('Update food amount error:', err);
+      setEditError('Could not save changes. Please try again.');
     }
   };
 
@@ -996,10 +987,14 @@ export const DailyLogContent = ({
         quantityValue={editQuantityValue}
         amountValue={editAmountValue}
         onQuantityChange={handleQuantityChange}
-        onAmountChange={setEditAmountValue}
+        onAmountChange={handleAmountChange}
         quantityPlaceholder={editPopupQuantityPlaceholder}
         amountPlaceholder={editPopupAmountPlaceholder}
-        onCancel={() => setEditingLog(null)}
+        errorMessage={editError}
+        onCancel={() => {
+          setEditError('');
+          setEditingLog(null);
+        }}
         onSave={handleSaveEditAmount}
         isDark={isDark}
       />

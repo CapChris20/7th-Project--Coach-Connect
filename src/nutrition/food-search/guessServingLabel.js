@@ -424,6 +424,13 @@ function formatServingDisplayLine(item, userQuery = '') {
   if (itemSource === 'serper' || itemSource === 'mixed') {
     return SERPER_ESTIMATED_SERVING;
   }
+  const itemGrams = Number(readItemField(item, 'servingGrams') || readItemField(item, 'serving_grams')) || 0;
+  const itemUnit = String(readItemField(item, 'servingUnit') || readItemField(item, 'serving_unit') || '').toLowerCase();
+  const isLiquidUnit = itemUnit === 'ml' || itemUnit === 'milliliters';
+  if (itemGrams > 0 && (itemSource === 'usda' || itemSource === 'openfoodfacts' || !restaurant)) {
+    return `${Math.round(itemGrams)} ${isLiquidUnit ? 'ml' : 'g'}`;
+  }
+
   if (resolved) return resolved;
   return DEFAULT_SERVING_LABEL;
 }
@@ -650,6 +657,10 @@ function genericServingFromQuery(combined, size) {
     return DEFAULT_SERVING_LABEL;
   }
   if (/\b(egg|eggs)\b/i.test(combined)) {
+    const numericCalories = Number(calories) || 0;
+    if (numericCalories > 130) {
+      return null;
+    }
     const eggSize = firstRegexCapture(combined, /\b(large|medium|small|extra\s+large)\s+egg/);
     if (eggSize) return `1 ${eggSize} egg`;
     return '1 egg';
